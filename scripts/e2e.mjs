@@ -1,7 +1,7 @@
 // End-to-end: real Worker + local D1 via `wrangler dev`, two isolated browser profiles = two devices.
 //   npm run build && npm run e2e
 import { spawn, execFileSync } from 'node:child_process';
-import { rmSync } from 'node:fs';
+import { copyFileSync, existsSync, rmSync } from 'node:fs';
 import { chromium } from './pw.mjs';
 
 const PORT = 8788;
@@ -14,6 +14,7 @@ const ok = (cond, msg) => {
   if (!cond) failures++;
 };
 
+if (!existsSync('.dev.vars')) copyFileSync('.dev.vars.example', '.dev.vars');
 rmSync(PERSIST, { recursive: true, force: true });
 execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'mind-log', '--local', '--persist-to', PERSIST], {
   stdio: 'ignore',
@@ -77,7 +78,6 @@ async function device(name, viewport) {
     if (!localStorage.getItem('mindlog:settings')) localStorage.setItem('mindlog:settings', JSON.stringify({ syncToken: t }));
   }, TOKEN);
   const page = await ctx.newPage();
-  page.on('dialog', (d) => d.accept());
   page.on('pageerror', (e) => {
     console.log(`  [${name}] page error:`, e.message);
     failures++;
@@ -134,6 +134,7 @@ ok((await rowTitles(phone.page)).length === before, 'an untouched new entry is d
 await phone.page.click('.row-btn:has-text("Hello from iPhone")');
 await phone.page.click('[aria-label="More actions"]');
 await phone.page.click('.menu .danger');
+await phone.page.click('.confirm-action');
 ok(!(await rowTitles(phone.page)).includes('Hello from iPhone'), 'delete removes it locally');
 ok(
   await waitFor(async () => {

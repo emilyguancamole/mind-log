@@ -1,0 +1,127 @@
+# Architecture
+
+```
+web/                     the app (Preact + TypeScript, built by Vite)
+  src/main.tsx           boot order (tuned for launch speed)
+  src/store.ts           in-memory state (signals), actions, launch snapshot
+  src/db.ts              IndexedDB (localStorage fallback)
+  src/sync.ts            when and how to sync
+  src/sync-merge.ts      pure merge logic (unit tested)
+  src/ui/                components: ListPane, Editor, Settings, Confirm
+  sw.template.js         service worker (precache list injected at build)
+worker/                  Cloudflare Worker + D1 migrations
+tests/                   unit tests (vitest)
+scripts/e2e.mjs          two-device end-to-end test against `wrangler dev`
+```
+
+## Data model
+
+```ts
+interface Entry {
+  id: string;         // uuid
+  text: string;       // first line = title (Apple Notes style)
+  date: number;       // what day the entry is "for"; defaults to now, editable (Day One style)
+  createdAt: number;
+  updatedAt: number;  // last-writer-wins clock
+  deleted: boolean;   // tombstone, so deletions sync
+  dirty: 0 | 1;       // changed locally, not yet confirmed by the server
+}
+```
+
+One plain-text field keeps export, search and a future native port trivial. The editor shows it as two
+fields (title + body) and joins them back with a newline.
+
+## Launch path (the "open the app" moment)
+
+| Step | What happens | Blocking? |
+| --- | --- | --- |
+| 1 | Service worker serves `index.html` + JS/CSS from disk | no network |
+| 2 | Inline script applies theme/colour from localStorage | sync, before paint (no flash) |
+| 3 | `bootFromSnapshot()` reads the 40 newest entries from localStorage | sync, ~1 ms |
+| 4 | First render: the timeline is on screen | measured at **~22 ms** after navigation (desktop Chromium, warm) |
+| 5 | IndexedDB loads everything, merges newer-wins with the snapshot | async |
+| 6 | Sync starts | async |
+
+Tapping **+** creates the entry in memory and focuses the title field **inside the tap handler**. iOS only
+raises the keyboard for `focus()` calls made during a user gesture, which is why the editor stays mounted
+(parked off-screen) instead of being rendered after the tap. A new entry isn't saved until it has a
+character in it, and leaving it empty discards it, as in Apple Notes.
+
+## Write path
+
+```
+keystroke → (350 ms debounce) → store + IndexedDB → (1.5 s debounce) → POST /api/sync
+```
+
+The editor uses uncontrolled `<textarea>`s, so typing never re-renders the list. When the app is hidden
+(you switch apps or lock the phone), it immediately flushes the editor and sends a `keepalive` sync, because
+iOS can suspend a backgrounded web app at any time.
+
+## Sync protocol
+
+One endpoint, one round trip:
+
+```http
+POST /api/sync
+Authorization: Bearer <token>
+
+{ "cursor": 41, "changes": [ { "id": "…", "updatedAt": 1763000000000, "deleted": false, "payload": "{…}" } ] }
+→ { "cursor": 44, "more": false, "changes": [ …every row with seq > 41… ] }
+```
+
+- **Push and pull together.** The server applies the client's changes, then returns everything after the
+  client's cursor, including the echo of what was just pushed, which confirms it.
+- **`seq`** is a server-side counter bumped on every accepted write. A device only ever asks "what changed
+  after N?", so it catches up from any point with no clock comparisons on the server.
+- **Last writer wins per entry**, on `updatedAt`. Local edits use `max(Date.now(), previous + 1)`, so an edit
+  made on top of a synced version always wins even if this device's clock is a little behind.
+- **Tombstones**: deletes sync as `deleted: true` with an empty payload, so the text is actually removed
+  from the server.
+- **Opaque payload**: the server never parses entry content. End-to-end encryption can be added by
+  encrypting `payload` on the client (a key derived from a passphrase with WebCrypto) without touching the
+  server.
+- **Paging**: 500 rows per response, `more: true` loops. A brand-new device downloads everything this way.
+
+**When it syncs:** at launch; whenever the app comes to the foreground or regains focus; when the network
+comes back; 1.5 s after an edit; every 20 s while visible. Switching from Mac to iPhone triggers the
+foreground sync, so the entry you just wrote is there by the time you look.
+
+**Conflicts:** if you edit the *same* entry on two devices before either syncs, the later edit wins the
+whole entry. For one person this is rare. Keeping a "conflicted copy" instead is on the roadmap.
+
+## Server
+
+```sql
+CREATE TABLE entries (id TEXT PRIMARY KEY, updated_at INTEGER, deleted INTEGER, payload TEXT, seq INTEGER);
+CREATE INDEX entries_seq ON entries (seq);
+
+-- each change in the request, inside one D1 batch (transaction):
+INSERT INTO entries (id, updated_at, deleted, payload, seq)
+VALUES (?1, ?2, ?3, ?4, (SELECT COALESCE(MAX(seq), 0) + 1 FROM entries))
+ON CONFLICT(id) DO UPDATE SET … WHERE excluded.updated_at > entries.updated_at;
+```
+
+- The token is compared in constant time (both sides SHA-256 hashed, then `timingSafeEqual`).
+- Input limits: 500 changes per request, ~1 MB per entry, strict id format.
+- Static files are served by Workers static assets. Only `/api/*` runs Worker code, so loading the app
+  costs nothing against the free request allowance.
+
+## Failure modes
+
+| Situation | What happens |
+| --- | --- |
+| No signal | App opens and saves normally; sync status shows "Offline"; it catches up when the network returns (tested). |
+| Wrong or missing token | Server returns 401; Settings says the token was rejected; nothing local is lost. |
+| Cloudflare down | Same as offline. |
+| iOS clears the app's storage | Re-enter the token; the next sync re-downloads everything from D1. |
+| Same entry edited on two devices at once | Later edit wins (see Conflicts). |
+| Lost your phone | Rotate the token with `npx wrangler secret put SYNC_TOKEN` so the old device can't sync any more, then paste the new token on your other devices. |
+
+## Testing
+
+- `npm test`: unit tests for title/preview/search helpers, the merge rules (newer wins, in-flight edits stay
+  dirty, tombstones), and Day One / JSON import.
+- `npm run e2e`: starts the real Worker with a local D1, then drives two isolated browser profiles (a phone-
+  sized one and a Mac-sized one): create → syncs, edit → syncs back, delete → syncs, empty note discarded,
+  offline launch from the service worker, offline edits sync after reconnecting. Also checks auth, input
+  validation and last-writer-wins at the API level.

@@ -194,11 +194,14 @@ kbd {
 .is-compact .editor-pane {
   z-index: 2;
   transform: translateX(100%);
-  transition: transform 0.34s var(--ease);
-  box-shadow: -1px 0 0 var(--line), -12px 0 32px rgba(0, 0, 0, 0.06);
+  transition:
+    transform 0.34s var(--ease),
+    box-shadow 0.34s;
 }
 .is-compact.is-editing .editor-pane {
   transform: none;
+  /* shadow only while visible, so the parked editor never casts a strip onto the list */
+  box-shadow: -1px 0 0 var(--line), -12px 0 32px rgba(0, 0, 0, 0.06);
 }
 .is-wide {
   grid-template-columns: minmax(300px, 360px) 1fr;
@@ -802,6 +805,54 @@ kbd {
   from {
     opacity: 0;
     transform: scale(0.96) translateY(-4px);
+  }
+}
+
+/* Confirmation action sheet */
+.confirm-backdrop {
+  z-index: 20;
+  padding: 0 10px calc(10px + env(safe-area-inset-bottom));
+}
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  animation: rise 0.26s var(--ease);
+}
+.confirm-card {
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--surface);
+  text-align: center;
+}
+.confirm-card p {
+  margin: 0;
+  padding: 16px 20px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+.confirm-action,
+.confirm-cancel {
+  width: 100%;
+  height: 56px;
+  font-size: 18px;
+}
+.confirm-action {
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+}
+.confirm-cancel {
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (min-width: 860px) {
+  .confirm-backdrop {
+    padding: 0;
   }
 }
 

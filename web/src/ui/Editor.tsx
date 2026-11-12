@@ -4,7 +4,9 @@ import { fromLocalInput, fullDate, timeOfDay, toLocalInput, weekdayLong } from '
 import { wordCount } from '../lib/text';
 import { deleteEntry, isDraft, selected, updateEntry } from '../store';
 import type { Entry } from '../types';
+import { DEMO } from '../sync';
 import { closeEditor, newEntry } from './actions';
+import { askConfirm } from './Confirm';
 import {
   autoGrow,
   autoGrowAll,
@@ -315,12 +317,12 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
     }
     onClose();
   };
-  const remove = () => {
+  const remove = async () => {
     onClose();
-    if (!entry.text.trim() || confirm('Delete this entry? This removes it from all your devices.')) {
-      deleteEntry(entry.id);
-      closeEditor();
-    }
+    flushEditor();
+    if (entry.text.trim() && !(await askConfirm('Delete this entry? It will be removed from all your devices.', 'Delete Entry'))) return;
+    deleteEntry(entry.id);
+    closeEditor();
   };
 
   return (
@@ -328,7 +330,7 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
       <button role="menuitem" onClick={copy}>
         <IconCopy width={18} height={18} /> Copy text
       </button>
-      {typeof navigator.share === 'function' && (
+      {!DEMO && typeof navigator.share === 'function' && (
         <button role="menuitem" onClick={share}>
           <IconShare width={18} height={18} /> Share…
         </button>

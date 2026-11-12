@@ -1,5 +1,6 @@
 import { selectedId } from '../store';
 import { closeEditor, newEntry } from './actions';
+import { isConfirmOpen } from './Confirm';
 import { settingsOpen } from './Settings';
 import { isTyping, wide } from './util';
 
@@ -9,7 +10,7 @@ import { isTyping, wide } from './util';
  */
 export function installShortcuts() {
   document.addEventListener('keydown', (e) => {
-    if (settingsOpen.value || e.defaultPrevented) return;
+    if (settingsOpen.value || isConfirmOpen() || e.defaultPrevented) return;
     const typing = isTyping(document.activeElement);
 
     if (!typing && !e.metaKey && !e.ctrlKey && !e.altKey) {

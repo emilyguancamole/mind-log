@@ -23,6 +23,7 @@ async function shoot(name, { width, height, dark = false, setup }) {
   const page = await ctx.newPage();
   await page.goto(base);
   await page.waitForSelector('.row');
+  await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(150);
   if (setup) await setup(page);
   await page.waitForTimeout(450);
@@ -49,6 +50,23 @@ await shoot('phone-entry-dark', { ...phone, dark: true, setup: openFirst });
 await shoot('phone-new-light', { ...phone, setup: openNew });
 await shoot('phone-search-light', { ...phone, setup: search });
 await shoot('phone-settings-light', { ...phone, setup: (p) => p.click('[aria-label="Settings"]') });
+await shoot('phone-delete-confirm-light', {
+  ...phone,
+  setup: async (p) => {
+    await openFirst(p);
+    await p.click('[aria-label="More actions"]');
+    await p.click('.menu .danger');
+  },
+});
+await shoot('phone-empty-light', {
+  ...phone,
+  setup: async (p) => {
+    await p.click('[aria-label="Settings"]');
+    await p.click('.pill-btn.danger');
+    await p.click('.confirm-action');
+    await p.click('[aria-label="Close settings"]');
+  },
+});
 await shoot('mac-light', { ...mac, setup: openFirst });
 await shoot('mac-dark', { ...mac, dark: true, setup: openFirst });
 

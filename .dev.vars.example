@@ -1,0 +1,2 @@
+# Local development only. Copy to .dev.vars (which is gitignored).
+SYNC_TOKEN=dev-token

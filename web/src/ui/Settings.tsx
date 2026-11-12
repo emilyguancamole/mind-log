@@ -15,6 +15,7 @@ const ACCENTS: Array<[Accent, string]> = [
   ['plum', 'Plum'],
   ['graphite', 'Graphite'],
 ];
+import { askConfirm } from './Confirm';
 import { IconClose } from './icons';
 
 export const settingsOpen = signal<false | 'top' | 'sync'>(false);
@@ -205,12 +206,16 @@ export function SettingsSheet() {
               this device first, so the app works offline and opens instantly.
             </p>
             <div class="btn-row">
-              <button class="pill-btn" onClick={() => void exportJson()}>
-                Export JSON
-              </button>
-              <button class="pill-btn" onClick={() => void exportMarkdown()}>
-                Export Markdown
-              </button>
+              {!DEMO && (
+                <>
+                  <button class="pill-btn" onClick={() => void exportJson()}>
+                    Export JSON
+                  </button>
+                  <button class="pill-btn" onClick={() => void exportMarkdown()}>
+                    Export Markdown
+                  </button>
+                </>
+              )}
               <label class="pill-btn">
                 Import…
                 <input type="file" accept=".json,application/json" hidden onChange={onImport} />
@@ -226,7 +231,10 @@ export function SettingsSheet() {
               <button
                 class="pill-btn danger"
                 onClick={async () => {
-                  if (confirm('Erase all entries stored on this device? Synced entries stay on your server.')) {
+                  const msg = DEMO
+                    ? 'Erase all entries in this demo?'
+                    : 'Erase all entries stored on this device? Entries that already synced stay on your server.';
+                  if (await askConfirm(msg, 'Erase This Device')) {
                     await eraseLocalData();
                     await resetSyncCursor();
                     notice.value = 'Local data erased.';
