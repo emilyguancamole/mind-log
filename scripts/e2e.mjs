@@ -1,0 +1,192 @@
+// End-to-end: real Worker + local D1 via `wrangler dev`, two isolated browser profiles = two devices.
+//   npm run build && npm run e2e
+import { spawn, execFileSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { chromium } from './pw.mjs';
+
+const PORT = 8788;
+const BASE = `http://127.0.0.1:${PORT}`;
+const PERSIST = '.wrangler/e2e';
+const TOKEN = 'dev-token'; // from .dev.vars
+let failures = 0;
+const ok = (cond, msg) => {
+  console.log(`${cond ? '  ✓' : '  ✗'} ${msg}`);
+  if (!cond) failures++;
+};
+
+rmSync(PERSIST, { recursive: true, force: true });
+execFileSync('npx', ['wrangler', 'd1', 'migrations', 'apply', 'mind-log', '--local', '--persist-to', PERSIST], {
+  stdio: 'ignore',
+});
+const dev = spawn('npx', ['wrangler', 'dev', '--port', String(PORT), '--persist-to', PERSIST], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+  detached: true,
+});
+let devLog = '';
+dev.stdout.on('data', (d) => (devLog += d));
+dev.stderr.on('data', (d) => (devLog += d));
+const stop = () => {
+  try {
+    process.kill(-dev.pid, 'SIGTERM');
+  } catch {}
+};
+process.on('exit', stop);
+
+async function waitFor(fn, ms = 30_000, step = 250) {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    try {
+      if (await fn()) return true;
+    } catch {}
+    await new Promise((r) => setTimeout(r, step));
+  }
+  return false;
+}
+
+if (!(await waitFor(async () => (await fetch(`${BASE}/api/health`)).ok, 60_000))) {
+  console.error(devLog);
+  throw new Error('wrangler dev did not start');
+}
+
+// ---------- API ----------
+console.log('API');
+const sync = (body, token = TOKEN) =>
+  fetch(`${BASE}/api/sync`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify(body),
+  });
+ok((await sync({ cursor: 0, changes: [] }, 'wrong')).status === 401, 'rejects a wrong token');
+ok((await sync({ cursor: 0, changes: [{ id: '../x', updatedAt: 1, deleted: false, payload: '' }] })).status === 400, 'rejects invalid ids');
+const payload = (text) => JSON.stringify({ text, date: 1, createdAt: 1 });
+let r = await (await sync({ cursor: 0, changes: [{ id: 'api-1', updatedAt: 100, deleted: false, payload: payload('v100') }] })).json();
+ok(r.changes.length === 1 && r.cursor === 1, 'accepts a new entry and assigns seq 1');
+r = await (await sync({ cursor: 1, changes: [{ id: 'api-1', updatedAt: 50, deleted: false, payload: payload('stale') }] })).json();
+ok(r.changes.length === 0, 'ignores an older write (last writer wins)');
+r = await (await sync({ cursor: 0, changes: [] })).json();
+ok(JSON.parse(r.changes[0].payload).text === 'v100', 'server still has the newer version');
+r = await (await sync({ cursor: 1, changes: [{ id: 'api-1', updatedAt: 200, deleted: true, payload: 'ignored' }] })).json();
+ok(r.changes[0].deleted && r.changes[0].payload === '' && r.cursor === 2, 'stores tombstones without text');
+
+// ---------- Two devices ----------
+console.log('Two devices');
+const browser = await chromium.launch();
+async function device(name, viewport) {
+  const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 860 });
+  await ctx.addInitScript((t) => {
+    if (!localStorage.getItem('mindlog:settings')) localStorage.setItem('mindlog:settings', JSON.stringify({ syncToken: t }));
+  }, TOKEN);
+  const page = await ctx.newPage();
+  page.on('dialog', (d) => d.accept());
+  page.on('pageerror', (e) => {
+    console.log(`  [${name}] page error:`, e.message);
+    failures++;
+  });
+  await page.goto(BASE);
+  await page.waitForSelector('.list-pane');
+  return { ctx, page };
+}
+const poke = (page) => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+const rowTitles = (page) => page.$$eval('.row-title', (els) => els.map((e) => e.textContent));
+
+const phone = await device('iphone', { width: 393, height: 852 });
+const mac = await device('mac', { width: 1280, height: 800 });
+
+// 1. New entry on the phone: + → type → back
+await phone.page.click('.fab');
+ok(await phone.page.evaluate(() => document.activeElement?.classList.contains('title-input')), '+ focuses the title field immediately');
+await phone.page.keyboard.type('Hello from iPhone');
+await phone.page.keyboard.press('Enter');
+await phone.page.keyboard.type('Written on the train.');
+await phone.page.click('.back-btn');
+ok((await rowTitles(phone.page)).includes('Hello from iPhone'), 'entry appears in the phone timeline');
+
+// 2. It reaches the Mac
+ok(
+  await waitFor(async () => {
+    await poke(mac.page);
+    return (await rowTitles(mac.page)).includes('Hello from iPhone');
+  }),
+  'entry syncs to the Mac',
+);
+
+// 3. Edit on the Mac, see it on the phone
+await mac.page.click('.row-btn:has-text("Hello from iPhone")');
+await mac.page.click('.body-input');
+await mac.page.keyboard.press('End');
+await mac.page.keyboard.type(' Edited on the Mac.');
+await mac.page.keyboard.press('Escape');
+ok(
+  await waitFor(async () => {
+    await poke(phone.page);
+    return (await phone.page.textContent('.list-pane')).includes('Edited on the Mac.');
+  }),
+  'edit syncs back to the phone',
+);
+
+// 4. Empty notes are discarded (Apple Notes behaviour)
+const before = (await rowTitles(phone.page)).length;
+await phone.page.click('.fab');
+await phone.page.click('.back-btn');
+ok((await rowTitles(phone.page)).length === before, 'an untouched new entry is discarded');
+
+// 5. Delete on the phone → gone on the Mac
+await phone.page.click('.row-btn:has-text("Hello from iPhone")');
+await phone.page.click('[aria-label="More actions"]');
+await phone.page.click('.menu .danger');
+ok(!(await rowTitles(phone.page)).includes('Hello from iPhone'), 'delete removes it locally');
+ok(
+  await waitFor(async () => {
+    await poke(mac.page);
+    return !(await rowTitles(mac.page)).includes('Hello from iPhone');
+  }),
+  'delete syncs to the Mac',
+);
+
+// 6. Offline launch from the service worker + offline edits sync later
+await mac.page.click('.icon-btn.accent');
+await mac.page.keyboard.type('Offline thought');
+await mac.page.keyboard.press('Escape');
+await mac.page.waitForTimeout(500);
+await phone.page.evaluate(() => navigator.serviceWorker.ready);
+await phone.page.reload();
+await phone.page.waitForTimeout(300);
+await phone.ctx.setOffline(true);
+await phone.page.reload();
+ok(await phone.page.waitForSelector('.list-pane', { timeout: 5000 }).then(() => true, () => false), 'app launches with no network (service worker)');
+await phone.page.click('.fab');
+await phone.page.keyboard.type('Written in airplane mode');
+await phone.page.click('.back-btn');
+await phone.page.waitForTimeout(2000);
+await phone.ctx.setOffline(false);
+await phone.page.evaluate(() => window.dispatchEvent(new Event('online')));
+ok(
+  await waitFor(async () => {
+    await poke(mac.page);
+    return (await rowTitles(mac.page)).includes('Written in airplane mode');
+  }),
+  'offline entry syncs once back online',
+);
+ok(
+  await waitFor(async () => {
+    await poke(phone.page);
+    return (await rowTitles(phone.page)).includes('Offline thought');
+  }),
+  'phone catches up on what the Mac wrote',
+);
+
+// 7. Launch speed: time from navigation to first entry row painted (local, warm cache)
+await phone.page.reload();
+await phone.page.waitForSelector('.row-title');
+await phone.page.waitForTimeout(300);
+const t = await phone.page.evaluate(() => {
+  const paint = performance.getEntriesByName('first-contentful-paint')[0];
+  const rendered = performance.getEntriesByName('mindlog:first-render')[0];
+  return { fcp: Math.round(paint?.startTime ?? -1), list: Math.round(rendered?.startTime ?? -1) };
+});
+console.log(`  ℹ warm launch: timeline rendered at ${t.list} ms, first paint at ${t.fcp} ms (desktop Chromium, from service-worker cache)`);
+
+await browser.close();
+stop();
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll end-to-end checks passed');
+process.exit(failures ? 1 : 0);

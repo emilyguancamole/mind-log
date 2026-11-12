@@ -1,0 +1,56 @@
+// Renders the demo build at iPhone and Mac sizes, light + dark, for design review.
+//   node scripts/screenshots.mjs [outDir] [scale]
+import { mkdirSync } from 'node:fs';
+import { createServer } from 'vite';
+import { chromium } from './pw.mjs';
+
+const outDir = process.argv[2] || 'docs/screenshots';
+const scale = Number(process.argv[3] || 2);
+mkdirSync(outDir, { recursive: true });
+
+const server = await createServer({ mode: 'demo', server: { port: 5199, strictPort: true }, logLevel: 'error' });
+await server.listen();
+const base = 'http://localhost:5199/';
+const browser = await chromium.launch();
+
+async function shoot(name, { width, height, dark = false, setup }) {
+  const ctx = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: scale,
+    colorScheme: dark ? 'dark' : 'light',
+    hasTouch: width < 860,
+  });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await page.waitForSelector('.row');
+  await page.waitForTimeout(150);
+  if (setup) await setup(page);
+  await page.waitForTimeout(450);
+  await page.screenshot({ path: `${outDir}/${name}.png` });
+  await ctx.close();
+  console.log('wrote', name);
+}
+
+const phone = { width: 393, height: 852 };
+const mac = { width: 1280, height: 800 };
+const openFirst = (p) => p.click('.row-btn >> nth=0');
+const openNew = async (p) => {
+  await p.click('.fab');
+  await p.keyboard.type('Rainy Thursday');
+};
+const search = async (p) => {
+  await p.fill('#search', 'coffee');
+};
+
+await shoot('phone-list-light', { ...phone });
+await shoot('phone-list-dark', { ...phone, dark: true });
+await shoot('phone-entry-light', { ...phone, setup: openFirst });
+await shoot('phone-entry-dark', { ...phone, dark: true, setup: openFirst });
+await shoot('phone-new-light', { ...phone, setup: openNew });
+await shoot('phone-search-light', { ...phone, setup: search });
+await shoot('phone-settings-light', { ...phone, setup: (p) => p.click('[aria-label="Settings"]') });
+await shoot('mac-light', { ...mac, setup: openFirst });
+await shoot('mac-dark', { ...mac, dark: true, setup: openFirst });
+
+await browser.close();
+await server.close();

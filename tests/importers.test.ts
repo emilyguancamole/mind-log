@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest';
+import { cleanDayOneText, ImportError, parseImport, toExport } from '../web/src/lib/importers';
+import type { Entry } from '../web/src/types';
+
+describe('Day One import', () => {
+  const dayOne = JSON.stringify({
+    metadata: { version: '1.0' },
+    entries: [
+      {
+        uuid: 'ABCDEF0123456789ABCDEF0123456789',
+        creationDate: '2024-03-01T14:30:00Z',
+        modifiedDate: '2024-03-02T10:00:00Z',
+        text: 'Spring\\!\n\nWalked 5\\.2 km\\. ![](dayone-moment://XYZ)',
+      },
+      { uuid: 'EMPTY', creationDate: '2024-03-03T00:00:00Z', text: '   ' },
+      { creationDate: 'not a date', text: 'skipped' },
+    ],
+  });
+
+  it('converts entries and cleans Day One escaping', () => {
+    const [e, ...rest] = parseImport(dayOne);
+    expect(rest).toHaveLength(0);
+    expect(e.id).toBe('dayone-abcdef0123456789abcdef0123456789');
+    expect(e.text).toBe('Spring!\n\nWalked 5.2 km. [photo]');
+    expect(e.date).toBe(Date.parse('2024-03-01T14:30:00Z'));
+    expect(e.updatedAt).toBe(Date.parse('2024-03-02T10:00:00Z'));
+    expect(e.dirty).toBe(1);
+  });
+
+  it('cleanDayOneText collapses extra blank lines', () => {
+    expect(cleanDayOneText('a\n\n\n\nb')).toBe('a\n\nb');
+  });
+});
+
+describe('Mind Log export round trip', () => {
+  it('re-imports its own export', () => {
+    const list: Entry[] = [
+      { id: 'a', text: 'one', date: 2, createdAt: 2, updatedAt: 3, deleted: false, dirty: 0 },
+      { id: 'b', text: 'gone', date: 1, createdAt: 1, updatedAt: 4, deleted: true, dirty: 0 },
+    ];
+    const back = parseImport(JSON.stringify(toExport(list)));
+    expect(back).toEqual([{ ...list[0], dirty: 1 }]);
+  });
+});
+
+it('rejects junk', () => {
+  expect(() => parseImport('not json')).toThrow(ImportError);
+  expect(() => parseImport('{"foo":1}')).toThrow(ImportError);
+});

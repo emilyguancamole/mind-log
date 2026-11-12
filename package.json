@@ -1,0 +1,34 @@
+{
+  "name": "mind-log",
+  "version": "1.0.0",
+  "description": "Mind Log — a fast, private, local-first journal (PWA) that syncs across iPhone and Mac via a free Cloudflare Worker.",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "wrangler d1 migrations apply mind-log --local && wrangler dev --port 8787",
+    "build": "vite build",
+    "build:demo": "vite build --mode demo && node scripts/inline-demo.mjs",
+    "typecheck": "tsc -p web && tsc -p worker",
+    "test": "vitest run",
+    "e2e": "node scripts/e2e.mjs",
+    "screenshots": "node scripts/screenshots.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "db:migrate": "wrangler d1 migrations apply mind-log --remote",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@preact/signals": "^2.11.4",
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261112.1",
+    "@preact/preset-vite": "^2.10.6",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7",
+    "wrangler": "^4.160.1"
+  },
+  "private": true,
+  "type": "module"
+}
