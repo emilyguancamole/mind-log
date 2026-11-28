@@ -32,7 +32,9 @@ npm install
 npx wrangler login
 ```
 
-Create the database, then paste the `database_id` it prints into `wrangler.jsonc`:
+Create the database, then paste the `database_id` it prints into `wrangler.jsonc`. If Wrangler offers to
+add it to your configuration for you, answer **No**: the config already has the binding (named `DB`), and
+letting Wrangler add one creates a second, conflicting entry.
 
 ```bash
 npx wrangler d1 create mind-log

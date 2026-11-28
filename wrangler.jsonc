@@ -15,8 +15,8 @@
     {
       "binding": "DB",
       "database_name": "mind-log",
-      // Replace with the id printed by `npx wrangler d1 create mind-log` (see README → Deploy).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // From `npx wrangler d1 create mind-log`. Not a secret: using it still requires your Cloudflare login.
+      "database_id": "b7da6723-8f6b-42ab-b591-92e0d8b04e4d",
       "migrations_dir": "worker/migrations"
     }
   ],
