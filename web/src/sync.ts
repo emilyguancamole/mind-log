@@ -15,6 +15,7 @@ export const DEMO = import.meta.env.VITE_DEMO === '1';
 
 const POLL_MS = 20_000;
 const AFTER_EDIT_MS = 1_500;
+const PUSH_BATCH = 200; // the server rejects more than 500 changes per request
 
 export function syncEnabled(): boolean {
   return !DEMO && !!settings.value.syncToken;
@@ -60,8 +61,10 @@ async function run({ keepalive = false }: { keepalive?: boolean }) {
     let cursor = (await db.getMeta<number>('cursor')) ?? 0;
     let first = true;
     let more = true;
-    while (more) {
-      const dirty = first ? [...entries.value.values()].filter((e) => e.dirty && !isDraft(e.id)) : [];
+    while (true) {
+      // Pushed entries come back clean via applyRemote, so each round picks up the next batch.
+      const dirty = [...entries.value.values()].filter((e) => e.dirty && !isDraft(e.id)).slice(0, PUSH_BATCH);
+      if (!more && !dirty.length) break;
       const pushed = new Map(dirty.map((e) => [e.id, e.updatedAt]));
       const res = await fetch(endpoint(), {
         method: 'POST',
