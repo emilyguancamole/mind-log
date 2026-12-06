@@ -1,4 +1,5 @@
-import type { Entry, WireEntry } from './types';
+import { sanitizeHistory } from './lib/versions';
+import type { Entry, EntryKind, Version, WireEntry } from './types';
 
 /** Pure sync logic (no DOM, no network) so it can be unit tested. */
 
@@ -6,25 +7,33 @@ interface Payload {
   text: string;
   date: number;
   createdAt: number;
+  /** Omitted for journal entries, so their payloads are unchanged from before ideas existed. */
+  kind?: EntryKind;
+  history?: readonly Version[];
 }
 
 export function toWire(e: Entry): WireEntry {
-  const payload = e.deleted ? '' : JSON.stringify({ text: e.text, date: e.date, createdAt: e.createdAt } satisfies Payload);
+  const body: Payload = { text: e.text, date: e.date, createdAt: e.createdAt };
+  if (e.kind === 'idea') body.kind = 'idea';
+  if (e.history?.length) body.history = e.history;
+  const payload = e.deleted ? '' : JSON.stringify(body);
   return { id: e.id, updatedAt: e.updatedAt, deleted: e.deleted, payload };
 }
 
 export function fromWire(w: WireEntry): Entry | null {
   if (w.deleted) {
-    return { id: w.id, text: '', date: w.updatedAt, createdAt: w.updatedAt, updatedAt: w.updatedAt, deleted: true, dirty: 0 };
+    return { id: w.id, kind: 'journal', text: '', date: w.updatedAt, createdAt: w.updatedAt, updatedAt: w.updatedAt, deleted: true, dirty: 0 };
   }
   try {
     const p = JSON.parse(w.payload) as Payload;
     if (typeof p.text !== 'string' || typeof p.date !== 'number') return null;
     return {
       id: w.id,
+      kind: p.kind === 'idea' ? 'idea' : 'journal',
       text: p.text,
       date: p.date,
       createdAt: typeof p.createdAt === 'number' ? p.createdAt : p.date,
+      history: sanitizeHistory(p.history),
       updatedAt: w.updatedAt,
       deleted: false,
       dirty: 0,

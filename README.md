@@ -11,6 +11,8 @@ your devices, and runs on Cloudflare's free tier, so there's no subscription.
 
 - **Opens to your recent entries** in a date-first timeline, grouped by month, with "On this day".
 - **+ is one tap to typing**: a new entry dated now, keyboard up. Empty entries vanish on their own.
+- **Ideas tab** for notes that aren't tied to a date. Each idea keeps one version per day you change it,
+  so you can read or restore how it looked earlier.
 - **Works offline** and opens from disk. Every device keeps a full local copy.
 - **Syncs** iPhone ⇄ Mac through your own free Cloudflare Worker: on open, after edits, and every 20 s
   while open.
@@ -18,7 +20,7 @@ your devices, and runs on Cloudflare's free tier, so there's no subscription.
 - Import from **Day One** (JSON export); export to JSON or Markdown.
 
 **Docs:** [Options & stack](docs/01-options-and-stack.md) · [Architecture](docs/02-architecture.md) ·
-[Design](docs/03-design.md)
+[Design](docs/03-design.md) · [Conventions](docs/04-conventions.md)
 
 ## Deploy your own (free, ~10 minutes)
 

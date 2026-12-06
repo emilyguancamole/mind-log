@@ -1,5 +1,8 @@
 import { signal } from '@preact/signals';
 import { Component, h, type FunctionComponent } from 'preact';
+import type { EntryKind } from '../types';
+
+export const sectionLabel = (kind: EntryKind) => (kind === 'idea' ? 'Ideas' : 'Journal');
 
 /** Two-pane layout on Mac / iPad, stacked on iPhone. */
 const WIDE_QUERY = '(min-width: 860px)';

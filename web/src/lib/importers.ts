@@ -1,5 +1,6 @@
 import type { Entry } from '../types';
 import { uuid } from './uuid';
+import { sanitizeHistory } from './versions';
 
 /** Export / import formats. Pure functions so they can be unit tested. */
 
@@ -7,7 +8,7 @@ export interface MindLogExport {
   app: 'mind-log';
   version: 1;
   exportedAt: string;
-  entries: Array<Pick<Entry, 'id' | 'text' | 'date' | 'createdAt' | 'updatedAt'>>;
+  entries: Array<Pick<Entry, 'id' | 'kind' | 'text' | 'date' | 'createdAt' | 'updatedAt' | 'history'>>;
 }
 
 export function toExport(list: Entry[], now = Date.now()): MindLogExport {
@@ -18,7 +19,7 @@ export function toExport(list: Entry[], now = Date.now()): MindLogExport {
     entries: list
       .filter((e) => !e.deleted)
       .sort((a, b) => a.date - b.date)
-      .map(({ id, text, date, createdAt, updatedAt }) => ({ id, text, date, createdAt, updatedAt })),
+      .map(({ id, kind, text, date, createdAt, updatedAt, history }) => ({ id, kind, text, date, createdAt, updatedAt, history })),
   };
 }
 
@@ -66,9 +67,11 @@ export function parseImport(json: string, now = Date.now()): Entry[] {
       return [
         {
           id: typeof e.id === 'string' ? e.id : uuid(),
+          kind: e.kind === 'idea' ? ('idea' as const) : ('journal' as const),
           text: e.text,
           date: e.date,
           createdAt: typeof e.createdAt === 'number' ? e.createdAt : e.date,
+          history: sanitizeHistory(e.history),
           updatedAt: typeof e.updatedAt === 'number' ? e.updatedAt : now,
           deleted: false,
           dirty: 1 as const,
@@ -88,6 +91,7 @@ export function parseImport(json: string, now = Date.now()): Entry[] {
     return [
       {
         id: d.uuid ? `dayone-${d.uuid.toLowerCase()}` : uuid(),
+        kind: 'journal' as const,
         text,
         date: created,
         createdAt: created,

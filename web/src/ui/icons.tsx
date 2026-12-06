@@ -89,3 +89,14 @@ export const IconShare = (p: P) => (
     <path d="M12 15V3.5M8 7.5l4-4 4 4M5 12v6.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V12" />
   </Svg>
 );
+export const IconHistory = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 4v4.5h4.5" />
+    <path d="M12 8v4.5l3 1.8" />
+  </Svg>
+);
+export const IconMove = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5" />
+  </Svg>
+);

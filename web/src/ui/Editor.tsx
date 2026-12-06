@@ -1,8 +1,8 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
-import { fromLocalInput, fullDate, timeOfDay, toLocalInput, weekdayLong } from '../lib/dates';
+import { dayPhrase, fromLocalInput, fullDate, timeOfDay, toLocalInput, weekdayLong } from '../lib/dates';
 import { wordCount } from '../lib/text';
-import { deleteEntry, isDraft, selected, updateEntry } from '../store';
+import { deleteEntry, isDraft, section, selected, updateEntry } from '../store';
 import type { Entry } from '../types';
 import { DEMO } from '../sync';
 import { closeEditor, newEntry } from './actions';
@@ -17,8 +17,9 @@ import {
   loadIntoEditor,
   scheduleCommit,
 } from './editor-state';
-import { IconBack, IconCalendar, IconCopy, IconMore, IconPlus, IconShare, IconTrash } from './icons';
-import { wide } from './util';
+import { openHistory } from './History';
+import { IconBack, IconCalendar, IconCopy, IconHistory, IconMore, IconMove, IconPlus, IconShare, IconTrash } from './icons';
+import { sectionLabel, wide } from './util';
 
 export function EditorPane() {
   const entry = selected.value;
@@ -159,7 +160,7 @@ export function EditorPane() {
         {!isWide && (
           <button class="bar-btn back-btn" onClick={closeEditor}>
             <IconBack />
-            <span>Mind Log</span>
+            <span>{sectionLabel(section.value)}</span>
           </button>
         )}
         <div class="bar-spacer" />
@@ -189,7 +190,7 @@ export function EditorPane() {
 
       <div class="editor-scroll editor-tap-zone" ref={scrollRef} onClick={onScrollerClick}>
         <div class="editor-col editor-tap-zone">
-          <DateHeader entry={entry} />
+          {(entry?.kind ?? section.value) === 'idea' ? <IdeaHeader entry={entry} /> : <DateHeader entry={entry} />}
           <textarea
             ref={titleRef}
             class="title-input"
@@ -217,9 +218,9 @@ export function EditorPane() {
 
       {!entry && isWide && (
         <div class="editor-empty">
-          <p>Select an entry, or start a new one.</p>
+          <p>{section.value === 'idea' ? 'Select an idea, or start a new one.' : 'Select an entry, or start a new one.'}</p>
           <button class="pill-btn" onClick={newEntry}>
-            <IconPlus width={18} height={18} /> New entry
+            <IconPlus width={18} height={18} /> {section.value === 'idea' ? 'New idea' : 'New entry'}
             <kbd>N</kbd>
           </button>
         </div>
@@ -272,6 +273,29 @@ function DateHeader({ entry }: { entry: Entry | null }) {
   );
 }
 
+/** Ideas aren't tied to a date: the header shows when the idea started and opens its version history. */
+function IdeaHeader({ entry }: { entry: Entry | null }) {
+  const versions = entry?.history?.length ?? 0;
+  const started = entry?.createdAt ?? Date.now();
+  return (
+    <div class="date-header">
+      <div class="date-kicker">Idea</div>
+      <button
+        class="date-line"
+        onClick={() => entry && openHistory(entry.id)}
+        aria-label="Version history"
+        tabIndex={entry ? 0 : -1}
+      >
+        <span>
+          Started {dayPhrase(started)}
+          {versions > 0 && ` · ${versions} earlier ${versions === 1 ? 'version' : 'versions'}`}
+        </span>
+        <IconHistory width={16} height={16} />
+      </button>
+    </div>
+  );
+}
+
 function EditorMeta({ entry }: { entry: Entry }) {
   const words = wordCount(entry.text);
   return (
@@ -317,10 +341,19 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
     }
     onClose();
   };
+  const isIdea = entry.kind === 'idea';
+  const move = () => {
+    flushEditor();
+    updateEntry(entry.id, { kind: isIdea ? 'journal' : 'idea' });
+    onClose();
+  };
   const remove = async () => {
     onClose();
     flushEditor();
-    if (entry.text.trim() && !(await askConfirm('Delete this entry? It will be removed from all your devices.', 'Delete Entry'))) return;
+    const ask = isIdea
+      ? 'Delete this idea and its history? It will be removed from all your devices.'
+      : 'Delete this entry? It will be removed from all your devices.';
+    if (entry.text.trim() && !(await askConfirm(ask, isIdea ? 'Delete Idea' : 'Delete Entry'))) return;
     deleteEntry(entry.id);
     closeEditor();
   };
@@ -335,8 +368,22 @@ function EntryMenu({ entry, onClose }: { entry: Entry; onClose: () => void }) {
           <IconShare width={18} height={18} /> Share…
         </button>
       )}
+      {isIdea && (
+        <button
+          role="menuitem"
+          onClick={() => {
+            onClose();
+            openHistory(entry.id);
+          }}
+        >
+          <IconHistory width={18} height={18} /> History
+        </button>
+      )}
+      <button role="menuitem" onClick={move}>
+        <IconMove width={18} height={18} /> {isIdea ? 'Move to Journal' : 'Move to Ideas'}
+      </button>
       <button role="menuitem" class="danger" onClick={remove}>
-        <IconTrash width={18} height={18} /> Delete entry
+        <IconTrash width={18} height={18} /> {isIdea ? 'Delete idea' : 'Delete entry'}
       </button>
     </div>
   );

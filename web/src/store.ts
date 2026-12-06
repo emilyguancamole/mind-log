@@ -1,7 +1,9 @@
 import { computed, signal } from '@preact/signals';
 import * as db from './db';
 import { uuid } from './lib/uuid';
-import type { Entry } from './types';
+import { mergeHistory, recordVersion, upsertVersion } from './lib/versions';
+import { dayKey } from './lib/dates';
+import type { Entry, EntryKind } from './types';
 
 /** All entries by id, including tombstones. Replaced (never mutated) on every change. */
 export const entries = signal<ReadonlyMap<string, Entry>>(new Map());
@@ -10,15 +12,46 @@ export const loaded = signal(false);
 export const selectedId = signal<string | null>(null);
 export const query = signal('');
 
+/** Which tab the list shows. Remembered per device. */
+const SECTION_KEY = 'mindlog:section';
+function readSection(): EntryKind {
+  try {
+    return localStorage.getItem(SECTION_KEY) === 'idea' ? 'idea' : 'journal';
+  } catch {
+    return 'journal'; // storage blocked
+  }
+}
+export const section = signal<EntryKind>(readSection());
+export function setSection(kind: EntryKind) {
+  section.value = kind;
+  try {
+    localStorage.setItem(SECTION_KEY, kind);
+  } catch {
+    /* storage blocked: the tab just won't be remembered */
+  }
+}
+
+/** Records written before ideas existed have no `kind`. */
+function normalize(e: Entry): Entry {
+  return e.kind ? e : { ...e, kind: 'journal' };
+}
+
 /** New entries live only in memory until they get their first character (empty notes are never saved). */
 const drafts = new Set<string>();
 export const isDraft = (id: string) => drafts.has(id);
 
-/** Visible entries, newest first by entry date. */
+/** Journal entries, newest first by entry date. */
 export const timeline = computed(() => {
   const list: Entry[] = [];
-  for (const e of entries.value.values()) if (!e.deleted) list.push(e);
+  for (const e of entries.value.values()) if (!e.deleted && e.kind === 'journal') list.push(e);
   return list.sort((a, b) => b.date - a.date || b.createdAt - a.createdAt);
+});
+
+/** Ideas, most recently edited first. */
+export const ideas = computed(() => {
+  const list: Entry[] = [];
+  for (const e of entries.value.values()) if (!e.deleted && e.kind === 'idea') list.push(e);
+  return list.sort((a, b) => b.updatedAt - a.updatedAt);
 });
 
 export const selected = computed(() => {
@@ -46,8 +79,9 @@ function commit(changed: Entry[], removed: string[] = []) {
 }
 
 // ---- instant-launch snapshot ----
-// The ~40 most recent entries are mirrored into localStorage, which is synchronous, so the list can paint
-// on the very first frame — before IndexedDB has even opened.
+// The most recent entries of each tab are mirrored into localStorage, which is synchronous, so the list can
+// paint on the very first frame — before IndexedDB has even opened. Version history is left out to keep the
+// snapshot small; loadFromDb puts it back.
 const SNAPSHOT_KEY = 'mindlog:snapshot';
 let snapshotTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -59,7 +93,10 @@ function scheduleSnapshot() {
 export function writeSnapshot() {
   clearTimeout(snapshotTimer);
   if (!loaded.value) return;
-  const top = timeline.value.filter((e) => !drafts.has(e.id)).slice(0, 40);
+  const saved = (e: Entry) => !drafts.has(e.id);
+  const top = [...timeline.value.filter(saved).slice(0, 40), ...ideas.value.filter(saved).slice(0, 20)].map(
+    (e) => (e.history ? { ...e, history: undefined } : e),
+  );
   try {
     localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(top));
   } catch {
@@ -70,7 +107,7 @@ export function writeSnapshot() {
 export function bootFromSnapshot() {
   try {
     const snap = JSON.parse(localStorage.getItem(SNAPSHOT_KEY) || '[]');
-    if (Array.isArray(snap) && snap.length) entries.value = new Map(snap.map((e: Entry) => [e.id, e]));
+    if (Array.isArray(snap) && snap.length) entries.value = new Map(snap.map((e: Entry) => [e.id, normalize(e)]));
   } catch {
     /* ignore */
   }
@@ -79,12 +116,14 @@ export function bootFromSnapshot() {
 export async function loadFromDb() {
   const stored = await db.loadAll();
   const next = new Map<string, Entry>();
-  for (const e of stored) next.set(e.id, e);
+  for (const e of stored) next.set(e.id, normalize(e));
   // Anything in memory that is newer than disk (snapshot, or edits made in the first few ms) wins and is saved.
+  // The snapshot carries no version history, so keep what disk has.
   const newer: Entry[] = [];
-  for (const e of entries.value.values()) {
-    const d = next.get(e.id);
-    if (!d || e.updatedAt > d.updatedAt) {
+  for (const mem of entries.value.values()) {
+    const d = next.get(mem.id);
+    if (!d || mem.updatedAt > d.updatedAt) {
+      const e = d?.history ? { ...mem, history: mergeHistory(d.history, mem.history) } : mem;
       next.set(e.id, e);
       if (!drafts.has(e.id)) newer.push(e);
     }
@@ -100,24 +139,44 @@ function nextClock(prev: number) {
   return Math.max(Date.now(), prev + 1);
 }
 
-export function createEntry(date = Date.now()): Entry {
+export function createEntry(kind: EntryKind = 'journal'): Entry {
   const now = Date.now();
-  const e: Entry = { id: uuid(), text: '', date, createdAt: now, updatedAt: now, deleted: false, dirty: 1 };
+  const e: Entry = { id: uuid(), kind, text: '', date: now, createdAt: now, updatedAt: now, deleted: false, dirty: 1 };
   drafts.add(e.id);
   commit([e]);
   return e;
 }
 
-export function updateEntry(id: string, patch: Partial<Pick<Entry, 'text' | 'date'>>) {
+export function updateEntry(id: string, patch: Partial<Pick<Entry, 'text' | 'date' | 'kind'>>) {
   const cur = entries.value.get(id);
   if (!cur) return;
-  const next: Entry = { ...cur, ...patch, updatedAt: nextClock(cur.updatedAt), dirty: 1 };
+  const updatedAt = nextClock(cur.updatedAt);
+  const next: Entry = { ...cur, ...patch, updatedAt, dirty: 1 };
+  // Ideas keep one version per day: the first edit on a new day saves the text from the day before.
+  if (cur.kind === 'idea' && patch.text !== undefined && patch.text !== cur.text) {
+    next.history = recordVersion(cur.history, cur.text, cur.updatedAt, updatedAt);
+  }
   commit([next]);
   if (drafts.has(id)) {
     if (!next.text.trim()) return; // still empty: keep it as an unsaved draft
     drafts.delete(id);
     void requestPersistentStorage();
   }
+  void db.putEntries([next]);
+  notifyLocalChange();
+}
+
+/** Bring back an earlier day's text. The current text is kept as a version first, so nothing is lost. */
+export function restoreVersion(id: string, day: string) {
+  const cur = entries.value.get(id);
+  const version = cur?.history?.find((v) => v.day === day);
+  if (!cur || !version || version.text === cur.text) return;
+  const updatedAt = nextClock(cur.updatedAt);
+  const history = cur.text.trim()
+    ? upsertVersion(cur.history, { day: dayKey(cur.updatedAt), text: cur.text, savedAt: cur.updatedAt })
+    : cur.history;
+  const next: Entry = { ...cur, text: version.text, history, updatedAt, dirty: 1 };
+  commit([next]);
   void db.putEntries([next]);
   notifyLocalChange();
 }
@@ -142,7 +201,7 @@ export function deleteEntry(id: string) {
     commit([], [id]);
     return;
   }
-  const tomb: Entry = { ...cur, text: '', deleted: true, updatedAt: nextClock(cur.updatedAt), dirty: 1 };
+  const tomb: Entry = { ...cur, text: '', history: undefined, deleted: true, updatedAt: nextClock(cur.updatedAt), dirty: 1 };
   commit([tomb]);
   void db.putEntries([tomb]);
   notifyLocalChange();

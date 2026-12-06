@@ -25,6 +25,10 @@
 | Screen | iPhone | Mac (≥ 860 px wide) |
 | --- | --- | --- |
 | **Timeline** (home) | Large title + today's date; "On this day" card; month groups of cards; date column (weekday + day number); **search pill + round + button at the bottom, in thumb reach** | Left sidebar (360 px) with search at top and a + in the header |
+| **Tabs** | Journal / Ideas segmented control under the title; **+** and search act on the current tab | Same, at the top of the sidebar |
+| **Ideas** | Same cards and month groups, but no date column (ideas aren't dated). Meta line: "Edited today · 41 words · 2 earlier versions" | Same in the sidebar |
+| **Idea** | Same editor. The date header becomes "IDEA · Started Nov 30 · 2 earlier versions", which opens History | Same |
+| **History** | Bottom sheet: Current, then one row per earlier day. Tap a day to read it; **Restore this version** | Centred sheet |
 | **Entry** | Slides in from the right. Back · word count · ⋯ · Done. Kicker weekday, tappable date (opens the native picker), bold serif title, serif body. | Right pane, centred 680 px writing column |
 | **Search** | Bottom pill expands; results grouped by month with highlighted matches and a snippet around the hit; **Cancel** replaces + | Sidebar search field (`/` to focus) |
 | **Settings** | Bottom sheet: Appearance (theme, colour, serif/sans), Sync (token, server, status), Your data (import/export, erase) | Centred sheet |
@@ -40,12 +44,23 @@
 <img src="screenshots/mac-light.png" width="720" alt="Mac, light">
 <img src="screenshots/mac-dark.png" width="720" alt="Mac, dark">
 
+<p>
+  <img src="screenshots/phone-ideas-light.png" width="200" alt="Ideas tab">
+  <img src="screenshots/phone-idea-light.png" width="200" alt="An idea">
+  <img src="screenshots/phone-idea-history-light.png" width="200" alt="Idea history">
+  <img src="screenshots/phone-idea-version-light.png" width="200" alt="An earlier version">
+</p>
+
+<img src="screenshots/mac-ideas-light.png" width="720" alt="Ideas on Mac">
+
 ### Key interactions
 
 | Interaction | Behaviour |
 | --- | --- |
 | Tap **+** | New entry dated now, title focused, keyboard up, all inside the same tap. |
 | Return in the title | Moves to the body; text after the caret moves with it. Backspace at the start of the body joins it back. |
+| Tap **+** on the Ideas tab | New idea instead of a journal entry; same one-tap-to-typing behaviour. |
+| ⋯ → Move to Ideas / Journal | Converts an entry in place; an idea's history is kept. |
 | Leave an empty entry | It's discarded. Nothing to cancel. |
 | Tap the date | Native date & time picker; the entry moves in the timeline. |
 | Tap below the text | Continues writing at the end. |

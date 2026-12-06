@@ -1,6 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import {
+  dayPhrase,
   dayNumber,
   isAnniversary,
   longDate,
@@ -12,10 +13,10 @@ import {
   yearsAgo,
 } from '../lib/dates';
 import { bodyAfterTitle, highlightParts, matches, searchTerms, snippet, summarize, wordCount } from '../lib/text';
-import { loaded, query, selectedId, timeline } from '../store';
+import { ideas, loaded, query, section, selectedId, timeline } from '../store';
 import { syncStatus } from '../sync';
-import type { Entry } from '../types';
-import { clearSearch, newEntry, openEntry } from './actions';
+import type { Entry, EntryKind } from '../types';
+import { clearSearch, newEntry, openEntry, showSection } from './actions';
 import { IconClose, IconCloud, IconCloudOff, IconPlus, IconSearch, IconSettings } from './icons';
 import { openSettings } from './Settings';
 import { memo, wide } from './util';
@@ -29,22 +30,33 @@ interface Group {
   items: Entry[];
 }
 
+/** Journal entries are grouped by the month they are dated; ideas by the month they were last edited. */
+const groupTime = (e: Entry) => (e.kind === 'idea' ? e.updatedAt : e.date);
+
 function groupByMonth(list: Entry[]): Group[] {
   const groups: Group[] = [];
   for (const e of list) {
-    const key = monthKey(e.date);
+    const t = groupTime(e);
+    const key = monthKey(t);
     const last = groups[groups.length - 1];
     if (last && last.key === key) last.items.push(e);
-    else groups.push({ key, label: monthYear(e.date), items: [e] });
+    else groups.push({ key, label: monthYear(t), items: [e] });
   }
   return groups;
 }
+
+const SECTIONS: Array<[EntryKind, string]> = [
+  ['journal', 'Journal'],
+  ['idea', 'Ideas'],
+];
+
 
 export function ListPane() {
   const isWide = wide.value;
   const q = query.value.trim();
   const terms = q ? searchTerms(q) : null;
-  const all = timeline.value;
+  const kind = section.value;
+  const all = kind === 'idea' ? ideas.value : timeline.value;
   const list = terms ? all.filter((e) => matches(e.text, terms)) : all;
   const limit = useSignal(FIRST_RENDER);
   const shown = list.length > limit.value ? list.slice(0, limit.value) : list;
@@ -63,21 +75,27 @@ export function ListPane() {
                 <IconSettings />
               </button>
               {isWide && (
-                <button class="icon-btn accent" aria-label="New entry" title="New entry (N)" onClick={newEntry}>
+                <button
+                  class="icon-btn accent"
+                  aria-label={kind === 'idea' ? 'New idea' : 'New entry'}
+                  title={kind === 'idea' ? 'New idea (N)' : 'New entry (N)'}
+                  onClick={newEntry}
+                >
                   <IconPlus />
                 </button>
               )}
             </div>
           </div>
           <p class="today-line">{longDate(Date.now())}</p>
+          <SectionTabs />
           {isWide && <SearchField />}
         </header>
 
-        {!terms && <OnThisDay list={all} />}
+        {!terms && kind === 'journal' && <OnThisDay list={all} />}
 
         {terms && (
           <p class="result-count" role="status">
-            {list.length === 0 ? 'No matches' : list.length === 1 ? '1 entry' : `${list.length} entries`}
+            {list.length === 0 ? 'No matches' : countLabel(list.length, kind)}
           </p>
         )}
 
@@ -89,7 +107,7 @@ export function ListPane() {
                 <EntryRow
                   key={e.id}
                   entry={e}
-                  showDate={i === 0 || !sameDay(e.date, g.items[i - 1].date)}
+                  showDate={kind === 'journal' && (i === 0 || !sameDay(e.date, g.items[i - 1].date))}
                   q={q}
                   selected={sel === e.id}
                 />
@@ -100,12 +118,36 @@ export function ListPane() {
 
         {list.length > shown.length && <LoadMore onVisible={() => (limit.value += PAGE)} />}
 
-        {loaded.value && !all.length && <EmptyState />}
+        {loaded.value && !all.length && <EmptyState kind={kind} />}
 
         <div class="list-end" />
       </div>
       {!isWide && <BottomBar />}
     </section>
+  );
+}
+
+function countLabel(n: number, kind: EntryKind): string {
+  if (kind === 'idea') return n === 1 ? '1 idea' : `${n} ideas`;
+  return n === 1 ? '1 entry' : `${n} entries`;
+}
+
+function SectionTabs() {
+  const current = section.value;
+  return (
+    <div class="segmented tabs" role="tablist" aria-label="Section">
+      {SECTIONS.map(([kind, label]) => (
+        <button
+          key={kind}
+          role="tab"
+          aria-selected={current === kind}
+          class={current === kind ? 'on' : ''}
+          onClick={() => showSection(kind)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -124,27 +166,34 @@ const EntryRow = memo(function EntryRow({
   const { title, preview } = summarize(entry);
   const body = terms.length ? snippet(bodyAfterTitle(entry.text), terms) : preview;
   const words = wordCount(entry.text);
+  const isIdea = entry.kind === 'idea';
+  const versions = entry.history?.length ?? 0;
   return (
-    <li class={'row' + (selected ? ' is-selected' : '') + (showDate ? ' first-of-day' : '')}>
+    <li class={'row' + (selected ? ' is-selected' : '') + (showDate ? ' first-of-day' : '') + (isIdea ? ' is-idea' : '')}>
       <button class="row-btn" onClick={() => openEntry(entry.id)}>
-        <span class="row-date" aria-hidden={!showDate}>
-          {showDate && (
-            <>
-              <span class="row-dow">{weekdayShort(entry.date)}</span>
-              <span class="row-day">{dayNumber(entry.date)}</span>
-            </>
-          )}
-        </span>
+        {!isIdea && (
+          <span class="row-date" aria-hidden={!showDate}>
+            {showDate && (
+              <>
+                <span class="row-dow">{weekdayShort(entry.date)}</span>
+                <span class="row-day">{dayNumber(entry.date)}</span>
+              </>
+            )}
+          </span>
+        )}
         <span class="row-main">
-          <span class="row-title">{title ? <Hl text={title} terms={terms} /> : <em>New Entry</em>}</span>
+          <span class="row-title">
+            {title ? <Hl text={title} terms={terms} /> : <em>{isIdea ? 'New Idea' : 'New Entry'}</em>}
+          </span>
           {body && (
             <span class="row-preview">
               <Hl text={body} terms={terms} />
             </span>
           )}
           <span class="row-meta">
-            {timeOfDay(entry.date)}
+            {isIdea ? `Edited ${dayPhrase(entry.updatedAt)}` : timeOfDay(entry.date)}
             {words > 0 && ` · ${words} ${words === 1 ? 'word' : 'words'}`}
+            {versions > 0 && ` · ${versions} earlier ${versions === 1 ? 'version' : 'versions'}`}
           </span>
         </span>
       </button>
@@ -184,7 +233,7 @@ function SearchField() {
         ref={inputRef}
         id="search"
         type="search"
-        placeholder="Search"
+        placeholder={section.value === 'idea' ? 'Search ideas' : 'Search journal'}
         autocomplete="off"
         enterkeyhint="search"
         value={query.value}
@@ -230,7 +279,7 @@ function BottomBar() {
           Cancel
         </button>
       ) : (
-        <button class="fab" aria-label="New entry" onClick={newEntry}>
+        <button class="fab" aria-label={section.value === 'idea' ? 'New idea' : 'New entry'} onClick={newEntry}>
           <IconPlus width={26} height={26} />
         </button>
       )}
@@ -278,12 +327,15 @@ function LoadMore({ onVisible }: { onVisible: () => void }) {
   return <div ref={ref} class="load-more" />;
 }
 
-function EmptyState() {
+function EmptyState({ kind }: { kind: EntryKind }) {
   return (
     <div class="empty">
-      <p class="empty-title">A fresh page.</p>
+      <p class="empty-title">{kind === 'idea' ? 'Room to think.' : 'A fresh page.'}</p>
       <p class="empty-body">
-        Tap <span class="empty-plus">+</span> to write your first entry. It's dated today automatically.
+        Tap <span class="empty-plus">+</span>{' '}
+        {kind === 'idea'
+          ? 'to start a note you can keep coming back to. Each day you change it, the previous version is kept.'
+          : "to write your first entry. It's dated today automatically."}
       </p>
     </div>
   );

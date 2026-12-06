@@ -67,6 +67,28 @@ await shoot('phone-empty-light', {
     await p.click('[aria-label="Close settings"]');
   },
 });
+const ideasTab = (p) => p.click('[role="tab"]:has-text("Ideas")');
+const openIdea = async (p) => {
+  await ideasTab(p);
+  await p.click('.row-btn >> nth=0');
+};
+const openIdeaHistory = async (p) => {
+  await openIdea(p);
+  await p.click('.editor-pane .date-line');
+};
+await shoot('phone-ideas-light', { ...phone, setup: ideasTab });
+await shoot('phone-ideas-dark', { ...phone, dark: true, setup: ideasTab });
+await shoot('phone-idea-light', { ...phone, setup: openIdea });
+await shoot('phone-idea-history-light', { ...phone, setup: openIdeaHistory });
+await shoot('phone-idea-version-light', {
+  ...phone,
+  setup: async (p) => {
+    await openIdeaHistory(p);
+    await p.click('.version-list .row-btn >> nth=1');
+  },
+});
+await shoot('mac-ideas-light', { ...mac, setup: openIdea });
+await shoot('mac-ideas-history-dark', { ...mac, dark: true, setup: openIdeaHistory });
 await shoot('mac-light', { ...mac, setup: openFirst });
 await shoot('mac-dark', { ...mac, dark: true, setup: openFirst });
 

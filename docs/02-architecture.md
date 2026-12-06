@@ -7,7 +7,8 @@ web/                     the app (Preact + TypeScript, built by Vite)
   src/db.ts              IndexedDB (localStorage fallback)
   src/sync.ts            when and how to sync
   src/sync-merge.ts      pure merge logic (unit tested)
-  src/ui/                components: ListPane, Editor, Settings, Confirm
+  src/lib/versions.ts    per-day version history rules for ideas (unit tested)
+  src/ui/                components: ListPane, Editor, History, Settings, Confirm
   sw.template.js         service worker (precache list injected at build)
 worker/                  Cloudflare Worker + D1 migrations
 tests/                   unit tests (vitest)
@@ -19,6 +20,8 @@ scripts/e2e.mjs          two-device end-to-end test against `wrangler dev`
 ```ts
 interface Entry {
   id: string;         // uuid
+  kind: 'journal' | 'idea';
+  history?: Version[]; // ideas only: { day: 'YYYY-MM-DD', text, savedAt }, oldest first
   text: string;       // first line = title (Apple Notes style)
   date: number;       // what day the entry is "for"; defaults to now, editable (Day One style)
   createdAt: number;
@@ -30,6 +33,34 @@ interface Entry {
 
 One plain-text field keeps export, search and a future native port trivial. The editor shows it as two
 fields (title + body) and joins them back with a newline.
+
+## Journal entries and ideas
+
+Both are the same record with a different `kind`, so storage, sync, search and export are shared.
+
+| | Journal entry | Idea |
+| --- | --- | --- |
+| Belongs to | a date (`date`, editable) | no date; lives until you delete it |
+| List order | by `date`, grouped by month | by last edit, grouped by month |
+| History | none | one version per day it was changed |
+
+**Per-day versions** (`lib/versions.ts`). `history` holds, for each earlier day an idea was edited, its text
+as that day's editing ended. Versions are recorded lazily: the first edit on a later day saves the text
+from before that edit under the day it was last touched. Typing all afternoon never creates more than one
+version, and a day with no edits creates none.
+
+- **Restore** replaces the text with an earlier version, after first saving the current text as a version,
+  so restoring never loses anything.
+- **Caps:** 60 versions and 300,000 characters of history per idea, oldest dropped first. This keeps the
+  sync payload under the server's 1 MB limit.
+- **Sync:** `kind` and `history` travel inside the opaque payload, so the server is unchanged. History is
+  part of the entry, so the whole-entry last-writer-wins rule covers it too.
+- **Old data:** records without `kind` are read as journal entries; journal payloads are byte-for-byte what
+  they were before ideas existed.
+- "Day" means the device's local calendar day.
+
+The launch snapshot stores the newest 40 journal entries and 20 ideas without their history; history is
+merged back from IndexedDB when it loads.
 
 ## Launch path (the "open the app" moment)
 

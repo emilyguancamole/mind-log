@@ -176,7 +176,72 @@ ok(
   'phone catches up on what the Mac wrote',
 );
 
-// 7. Launch speed: time from navigation to first entry row painted (local, warm cache)
+// 7. Ideas: a separate tab, synced, with per-day history that can be restored
+console.log('Ideas');
+await phone.page.click('[role="tab"]:has-text("Ideas")');
+await phone.page.click('.fab');
+await phone.page.keyboard.type('Garden plan');
+await phone.page.keyboard.press('Enter');
+await phone.page.keyboard.type('Tomatoes by the fence.');
+await phone.page.click('.back-btn');
+ok((await rowTitles(phone.page)).includes('Garden plan'), 'new idea appears under Ideas');
+await phone.page.click('[role="tab"]:has-text("Journal")');
+ok(!(await rowTitles(phone.page)).includes('Garden plan'), 'and not in the Journal timeline');
+await mac.page.click('[role="tab"]:has-text("Ideas")');
+ok(
+  await waitFor(async () => {
+    await poke(mac.page);
+    return (await rowTitles(mac.page)).includes('Garden plan');
+  }),
+  'idea syncs to the Mac as an idea',
+);
+// An idea last edited two days ago, pushed by "another device" through the API.
+const twoDaysAgo = Date.now() - 2 * 86_400_000;
+await sync({
+  cursor: 0,
+  changes: [
+    {
+      id: 'idea-old',
+      updatedAt: twoDaysAgo,
+      deleted: false,
+      payload: JSON.stringify({ kind: 'idea', text: 'Reading list\nfirst draft', date: twoDaysAgo, createdAt: twoDaysAgo }),
+    },
+  ],
+});
+ok(
+  await waitFor(async () => {
+    await poke(mac.page);
+    return (await rowTitles(mac.page)).includes('Reading list');
+  }),
+  'older idea arrives',
+);
+await mac.page.click('.row-btn:has-text("Reading list")');
+await mac.page.click('.body-input');
+await mac.page.keyboard.press('ControlOrMeta+End');
+await mac.page.keyboard.type(' plus today');
+await mac.page.keyboard.press('Escape');
+ok(
+  await waitFor(async () => (await mac.page.textContent('.editor-pane .date-line'))?.includes('1 earlier version')),
+  'editing it on a later day keeps the earlier day as one version',
+);
+await mac.page.click('.editor-pane .date-line');
+await mac.page.click('.version-list .row-btn >> nth=1');
+ok((await mac.page.textContent('.version-text')).includes('first draft'), 'the earlier version is readable');
+await mac.page.click('.sheet-foot .pill-btn');
+ok((await mac.page.inputValue('.body-input')) === 'first draft', 'restore brings back the earlier text');
+await phone.page.click('[role="tab"]:has-text("Ideas")');
+ok(
+  await waitFor(async () => {
+    await poke(phone.page);
+    const row = await phone.page.$('.row-btn:has-text("Reading list")');
+    const text = row ? await row.textContent() : '';
+    return text.includes('first draft') && text.includes('earlier version');
+  }),
+  'restored text and its history sync to the phone',
+);
+await phone.page.click('[role="tab"]:has-text("Journal")');
+
+// 8. Launch speed: time from navigation to first entry row painted (local, warm cache)
 await phone.page.reload();
 await phone.page.waitForSelector('.row-title');
 await phone.page.waitForTimeout(300);

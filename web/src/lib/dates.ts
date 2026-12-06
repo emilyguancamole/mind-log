@@ -10,6 +10,8 @@ const F = {
   fullDate: make({ month: 'long', day: 'numeric', year: 'numeric' }),
   longDate: make({ weekday: 'long', month: 'long', day: 'numeric' }),
   time: make({ hour: 'numeric', minute: '2-digit' }),
+  monthDay: make({ month: 'short', day: 'numeric' }),
+  shortDate: make({ month: 'short', day: 'numeric', year: 'numeric' }),
 };
 
 export const dayNumber = (t: number) => F.day.format(t);
@@ -19,6 +21,28 @@ export const monthYear = (t: number) => F.monthYear.format(t);
 export const fullDate = (t: number) => F.fullDate.format(t);
 export const longDate = (t: number) => F.longDate.format(t);
 export const timeOfDay = (t: number) => F.time.format(t);
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Local calendar day as `YYYY-MM-DD` (sortable). */
+export function dayKey(t: number): string {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "Today", "Yesterday", "Dec 3", or "Dec 3, 2025" for other years. */
+export function dayLabel(t: number, now = Date.now()): string {
+  if (sameDay(t, now)) return 'Today';
+  const n = new Date(now);
+  if (sameDay(t, new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1).getTime())) return 'Yesterday';
+  return new Date(t).getFullYear() === n.getFullYear() ? F.monthDay.format(t) : F.shortDate.format(t);
+}
+
+/** dayLabel for use mid-sentence: "today", "yesterday", "Dec 3". */
+export function dayPhrase(t: number, now = Date.now()): string {
+  const label = dayLabel(t, now);
+  return label === 'Today' || label === 'Yesterday' ? label.toLowerCase() : label;
+}
 
 export function sameDay(a: number, b: number): boolean {
   const x = new Date(a);
@@ -43,7 +67,6 @@ export function yearsAgo(t: number, now: number): string {
   return y === 1 ? '1 year ago' : `${y} years ago`;
 }
 
-const pad = (n: number) => String(n).padStart(2, '0');
 
 /** For <input type="datetime-local">, in local time. */
 export function toLocalInput(t: number): string {

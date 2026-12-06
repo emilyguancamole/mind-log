@@ -4,7 +4,7 @@ import { relativeTime } from '../lib/dates';
 import { ImportError } from '../lib/importers';
 import { exportJson, exportMarkdown, importFile } from '../io';
 import { settings, updateSettings } from '../settings';
-import { eraseLocalData, timeline } from '../store';
+import { eraseLocalData, ideas, timeline } from '../store';
 import { DEMO, lastSyncedAt, resetSyncCursor, syncError, syncNow, syncStatus } from '../sync';
 import type { Accent, EntryFont, Theme } from '../types';
 
@@ -202,7 +202,8 @@ export function SettingsSheet() {
           <section class="group">
             <h3>Your data</h3>
             <p class="hint">
-              {timeline.value.length} {timeline.value.length === 1 ? 'entry' : 'entries'}. Everything is stored on
+              {timeline.value.length} journal {timeline.value.length === 1 ? 'entry' : 'entries'},{' '}
+              {ideas.value.length} {ideas.value.length === 1 ? 'idea' : 'ideas'}. Everything is stored on
               this device first, so the app works offline and opens instantly.
             </p>
             <div class="btn-row">

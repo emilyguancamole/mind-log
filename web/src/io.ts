@@ -1,6 +1,6 @@
 import { fullDate, timeOfDay } from './lib/dates';
 import { parseImport, toExport, toMarkdown } from './lib/importers';
-import { importEntries, timeline } from './store';
+import { ideas, importEntries, timeline } from './store';
 
 /** On iOS the share sheet is the natural way to save a file ("Save to Files", AirDrop…). */
 async function shareOrDownload(filename: string, type: string, content: string) {
@@ -27,13 +27,15 @@ async function shareOrDownload(filename: string, type: string, content: string) 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function exportJson() {
-  const data = toExport(timeline.value);
+  const data = toExport([...timeline.value, ...ideas.value]);
   return shareOrDownload(`mind-log-${stamp()}.json`, 'application/json', JSON.stringify(data, null, 2));
 }
 
 export function exportMarkdown() {
-  const md = toMarkdown(timeline.value, (t) => `${fullDate(t)}, ${timeOfDay(t)}`);
-  return shareOrDownload(`mind-log-${stamp()}.md`, 'text/markdown', `# Mind Log\n\n${md}`);
+  const journal = toMarkdown(timeline.value, (t) => `${fullDate(t)}, ${timeOfDay(t)}`);
+  const notes = toMarkdown(ideas.value, (t) => `Idea · started ${fullDate(t)}`);
+  const md = `# Mind Log\n\n${journal}` + (notes ? `\n\n# Ideas\n\n${notes}` : '');
+  return shareOrDownload(`mind-log-${stamp()}.md`, 'text/markdown', md);
 }
 
 export async function importFile(file: File): Promise<number> {

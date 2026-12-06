@@ -35,11 +35,25 @@ describe('Day One import', () => {
 describe('Mind Log export round trip', () => {
   it('re-imports its own export', () => {
     const list: Entry[] = [
-      { id: 'a', text: 'one', date: 2, createdAt: 2, updatedAt: 3, deleted: false, dirty: 0 },
-      { id: 'b', text: 'gone', date: 1, createdAt: 1, updatedAt: 4, deleted: true, dirty: 0 },
+      { id: 'a', kind: 'journal', text: 'one', date: 2, createdAt: 2, updatedAt: 3, deleted: false, dirty: 0 },
+      { id: 'b', kind: 'journal', text: 'gone', date: 1, createdAt: 1, updatedAt: 4, deleted: true, dirty: 0 },
+      {
+        id: 'c',
+        kind: 'idea',
+        text: 'idea now',
+        date: 3,
+        createdAt: 3,
+        history: [{ day: '2026-01-01', text: 'idea then', savedAt: 3 }],
+        updatedAt: 9,
+        deleted: false,
+        dirty: 0,
+      },
     ];
     const back = parseImport(JSON.stringify(toExport(list)));
-    expect(back).toEqual([{ ...list[0], dirty: 1 }]);
+    expect(back).toEqual([
+      { ...list[0], history: undefined, dirty: 1 },
+      { ...list[2], dirty: 1 },
+    ]);
   });
 });
 

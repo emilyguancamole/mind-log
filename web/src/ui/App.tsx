@@ -1,6 +1,7 @@
 import { selectedId } from '../store';
 import { ConfirmSheet } from './Confirm';
 import { EditorPane } from './Editor';
+import { HistorySheet } from './History';
 import { ListPane } from './ListPane';
 import { SettingsSheet, settingsOpen } from './Settings';
 import { wide } from './util';
@@ -12,6 +13,7 @@ export function App() {
       <ListPane />
       <EditorPane />
       {settingsOpen.value && <SettingsSheet />}
+      <HistorySheet />
       <ConfirmSheet />
     </div>
   );

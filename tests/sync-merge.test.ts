@@ -4,6 +4,7 @@ import type { Entry } from '../web/src/types';
 
 const entry = (id: string, updatedAt: number, text = id, dirty: 0 | 1 = 0): Entry => ({
   id,
+  kind: 'journal',
   text,
   date: 1000,
   createdAt: 1000,
@@ -16,7 +17,7 @@ const map = (...es: Entry[]) => new Map(es.map((e) => [e.id, e]));
 describe('wire format', () => {
   it('round-trips an entry', () => {
     const e = entry('a', 5, 'hello\nworld');
-    expect(fromWire(toWire(e))).toEqual(e);
+    expect(fromWire(toWire(e))).toEqual({ ...e, history: undefined });
   });
   it('strips text from tombstones', () => {
     const w = toWire({ ...entry('a', 5, 'secret'), deleted: true });
@@ -31,7 +32,7 @@ describe('wire format', () => {
 describe('mergeRemote (last writer wins)', () => {
   it('adds entries we have never seen', () => {
     const out = mergeRemote(map(), [toWire(entry('a', 10))], new Map());
-    expect(out).toEqual([entry('a', 10)]);
+    expect(out).toEqual([{ ...entry('a', 10), history: undefined }]);
   });
   it('takes a newer remote version', () => {
     const out = mergeRemote(map(entry('a', 10, 'old')), [toWire(entry('a', 20, 'new'))], new Map());
