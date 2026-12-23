@@ -29,6 +29,9 @@
 | **Ideas** | Same cards and month groups, but no date column (ideas aren't dated). Meta line: "Edited today · 41 words · 2 earlier versions" | Same in the sidebar |
 | **Idea** | Same editor. The date header becomes "IDEA · Started Nov 30 · 2 earlier versions", which opens History | Same |
 | **History** | Bottom sheet: Current, then one row per earlier day. Tap a day to read it; **Restore this version** | Centred sheet |
+| **Topics** (map) | Opened from the header icon; slides in like an entry. Circles are topics: size = entries, lines = written about together, colour = when (pale earlier, strong recent). | Fills the right pane; the list stays |
+| **Topics** (over time) | One row per topic, one column per month/quarter/year, dot size = entries. Most recently active first. | Same |
+| **Topic** | Sheet over the lower half; the map slides up so the topic stays visible. Activity bars, "Often written about with" chips, the entries (tap to open; Back returns here), Hide this topic. | Panel at the right of the map |
 | **Entry** | Slides in from the right. Back · word count · ⋯ · Done. Kicker weekday, tappable date (opens the native picker), bold serif title, serif body. | Right pane, centred 680 px writing column |
 | **Search** | Bottom pill expands; results grouped by month with highlighted matches and a snippet around the hit; **Cancel** replaces + | Sidebar search field (`/` to focus) |
 | **Settings** | Bottom sheet: Appearance (theme, colour, serif/sans), Sync (token, server, status), Your data (import/export, erase) | Centred sheet |
@@ -53,6 +56,16 @@
 
 <img src="screenshots/mac-ideas-light.png" width="720" alt="Ideas on Mac">
 
+<p>
+  <img src="screenshots/phone-topics-light.png" width="200" alt="Topics map">
+  <img src="screenshots/phone-topic-light.png" width="200" alt="One topic">
+  <img src="screenshots/phone-topics-time-light.png" width="200" alt="Topics over time">
+  <img src="screenshots/phone-topics-dark.png" width="200" alt="Topics map, dark">
+</p>
+
+<img src="screenshots/mac-topics-light.png" width="720" alt="Topics on Mac, one topic selected">
+<img src="screenshots/mac-topics-time-light.png" width="720" alt="Topics over time on Mac">
+
 ### Key interactions
 
 | Interaction | Behaviour |
@@ -63,6 +76,8 @@
 | Type `**words**` / `*words*` | Becomes **bold** / *italic* (also `⌘B` / `⌘I`). Body only; the title stays plain. |
 | Tap **+** on the Ideas tab | New idea instead of a journal entry; same one-tap-to-typing behaviour. |
 | ⋯ → Move to Ideas / Journal | Converts an entry in place; an idea's history is kept. |
+| Tap a topic | Its links and neighbours stay lit, the rest fades; details open. Tap it again, or the empty map, to clear. |
+| Tap an entry in a topic | Opens it in the editor; **Back** (labelled Topics) returns to the same topic. |
 | Leave an empty entry | It's discarded. Nothing to cancel. |
 | Tap the date | Native date & time picker; the entry moves in the timeline. |
 | Tap below the text | Continues writing at the end. |
@@ -89,6 +104,7 @@ Tokens live at the top of [`web/src/styles.css`](../web/src/styles.css). All tex
 | `--ribbon` / `--ribbon-soft` | `#8A5A00` on `#FBEFD5` | `#F2B94B` on `#2A2416` | "On this day", memories (echoes the bookmark in the icon) |
 | `--mark` | `#FFE39A` | `#5C4A12` | search highlights |
 | `--danger` | `#C8372D` | `#FF7A6E` | delete |
+| `--topic-early` → `--topic-recent` | pale warm grey → accent | dark grey → accent | Topics: one hue for "when". Lightness runs one way in each theme, so it reads without relying on hue. |
 
 **Journal colour.** Like Day One's journal colours, the accent is a setting. Five swatches, each with a
 light and a dark value, all AA on both backgrounds:
@@ -172,6 +188,18 @@ search + **+** in thumb reach. What didn't:
   timeline. The shadow now only exists while the editor is visible.
 - **Native `confirm()`** replaced with an in-app action sheet: it matches iOS, and some embedded viewers
   block native dialogs.
+
+### Topics
+
+- **Where it lives.** A third tab was the first idea, but **+** and search act on the current tab and a
+  map is not a kind of entry. It became a header icon that opens a pane in the editor's place, so the
+  journal stays one tap away and entries opened from a topic come back to it.
+- **Colour for time, not for groups.** Obsidian colours by group; here position already shows which topics
+  belong together, so colour is free to answer "when". One hue only: a rainbow would suggest categories.
+- **A calm map.** The layout is computed once and drawn still (no bouncing physics), labels never
+  overlap, and each topic keeps only its three strongest links.
+- **First layout pass** pushed topics against the edges of the pane; the pull to the middle is now shaped
+  to the screen so the map fills it without touching the sides.
 
 ## Next design questions
 

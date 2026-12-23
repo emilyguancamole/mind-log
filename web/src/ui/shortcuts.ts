@@ -3,6 +3,7 @@ import { closeEditor, newEntry } from './actions';
 import { isConfirmOpen } from './Confirm';
 import { isHistoryOpen } from './History';
 import { settingsOpen } from './Settings';
+import { closeTopics, selectedTopic, topicsOpen } from './TopicsPane';
 import { isTyping, wide } from './util';
 
 /**
@@ -25,6 +26,12 @@ export function installShortcuts() {
         document.getElementById('search')?.focus();
         return;
       }
+    }
+
+    if (e.key === 'Escape' && topicsOpen.value && !selectedId.value && !typing) {
+      if (selectedTopic.value) selectedTopic.value = null;
+      else closeTopics();
+      return;
     }
 
     if (e.key === 'Escape' && selectedId.value) {

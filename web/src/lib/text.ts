@@ -102,3 +102,20 @@ export function highlightParts(text: string, terms: string[]): Array<{ text: str
   if (last < text.length) parts.push({ text: text.slice(last), hit: false });
   return parts;
 }
+
+/** Like `highlightParts`, but only whole words match ("run" does not light up "brunch"). */
+export function highlightWords(text: string, words: readonly string[]): Array<{ text: string; hit: boolean }> {
+  if (!words.length || !text) return [{ text, hit: false }];
+  const escaped = [...words].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])(?:${escaped.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+  const parts: Array<{ text: string; hit: boolean }> = [];
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    const i = m.index ?? 0;
+    if (i > last) parts.push({ text: text.slice(last, i), hit: false });
+    parts.push({ text: m[0], hit: true });
+    last = i + m[0].length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last), hit: false });
+  return parts;
+}

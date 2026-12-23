@@ -3,7 +3,7 @@ import type { Settings } from './types';
 
 /** Settings live in localStorage so they can be read synchronously before first paint (no theme flash). */
 const KEY = 'mindlog:settings';
-const defaults: Settings = { theme: 'system', font: 'serif', accent: 'ink', syncUrl: '', syncToken: '' };
+const defaults: Settings = { theme: 'system', font: 'serif', accent: 'ink', syncUrl: '', syncToken: '', hiddenTopics: [] };
 
 function load(): Settings {
   try {

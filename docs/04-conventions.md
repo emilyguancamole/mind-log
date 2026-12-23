@@ -51,6 +51,8 @@ Code is layered. A file may import from layers above it in this table, never bel
 - Every screen must work at 393 px wide and in the two-pane layout (≥ 860 px), in light and dark.
 - Icon-only buttons need an `aria-label`. Touch targets are at least 40 px.
 - Keep the bundle small: no new runtime dependency without a clear reason.
+- The launch path stays as it is. A screen that is not needed to read or write an entry is loaded with
+  `import()` the first time it opens (see `ui/TopicsPane.tsx`), and derives its data only while visible.
 
 ## Code style
 

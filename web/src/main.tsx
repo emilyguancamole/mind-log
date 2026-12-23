@@ -8,6 +8,7 @@ import { newEntry } from './ui/actions';
 import { App } from './ui/App';
 import { flushEditor } from './ui/editor-state';
 import { settingsOpen } from './ui/Settings';
+import { topicsOpen } from './ui/TopicsPane';
 import { installShortcuts } from './ui/shortcuts';
 import { trackVisualViewport } from './ui/util';
 
@@ -49,7 +50,7 @@ if ('serviceWorker' in navigator && import.meta.env.PROD && !DEMO) {
   // never under someone who is writing. If busy, try again whenever the app goes to the background.
   let controlled = !!navigator.serviceWorker.controller;
   let updateReady = false;
-  const idle = () => !selectedId.value && !settingsOpen.value && !query.value;
+  const idle = () => !selectedId.value && !settingsOpen.value && !topicsOpen.value && !query.value;
   const reloadIfIdle = async () => {
     if (!updateReady || !idle()) return;
     await loadFromDb(); // queues behind any entry writes still in flight, so they are on disk before we leave

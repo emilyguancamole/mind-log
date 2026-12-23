@@ -31,6 +31,7 @@ import {
   setMarkdown,
   toggleBullet,
 } from './rich-text';
+import { topicsOpen } from './TopicsPane';
 import { isTyping, sectionLabel, wide } from './util';
 
 export function EditorPane() {
@@ -173,10 +174,11 @@ export function EditorPane() {
       }}
     >
       <header class="editor-bar">
-        {!isWide && (
+        {/* Opened from Topics: the way back is shown on Mac too, where the editor otherwise has no back button. */}
+        {(!isWide || topicsOpen.value) && (
           <button class="bar-btn back-btn" onClick={closeEditor}>
             <IconBack />
-            <span>{sectionLabel(section.value)}</span>
+            <span>{topicsOpen.value ? 'Topics' : sectionLabel(section.value)}</span>
           </button>
         )}
         <div class="bar-spacer" />

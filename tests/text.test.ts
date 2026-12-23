@@ -65,3 +65,14 @@ it('counts words', () => {
   expect(wordCount('')).toBe(0);
   expect(wordCount('  one two\nthree ')).toBe(3);
 });
+
+describe('highlightWords', () => {
+  it('matches whole words only, in any case', async () => {
+    const { highlightWords } = await import('../web/src/lib/text');
+    const hits = (text: string, words: string[]) => highlightWords(text, words).filter((p) => p.hit).map((p) => p.text);
+    expect(hits('Run, then brunch. Running late; run!', ['run', 'running'])).toEqual(['Run', 'Running', 'run']);
+    expect(hits('olive oil', ['olive', 'oil'])).toEqual(['olive', 'oil']);
+    expect(highlightWords('nothing here', ['run'])).toEqual([{ text: 'nothing here', hit: false }]);
+    expect(highlightWords('a (b) c', ['(b)']).some((p) => p.hit)).toBe(true);
+  });
+});

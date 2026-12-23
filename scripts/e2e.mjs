@@ -396,7 +396,52 @@ console.log('Formatting');
   await kb.press('Escape');
 }
 
-// 10. Launch speed: time from navigation to first entry row painted (local, warm cache)
+// 10. Topics: recurring words become a map; a topic lists its entries; Back returns to the map
+console.log('Topics');
+const DAY = 86_400_000;
+await sync({
+  cursor: 0,
+  changes: [
+    ['topic-1', 'Garden\nPlanted tomatoes with Priya.', 40],
+    ['topic-2', 'Garden again\nThe tomatoes are up. Priya helped.', 20],
+    ['topic-3', 'Priya came by\nWe sat in the garden.', 5],
+  ].map(([id, text, daysAgo]) => {
+    const t = Date.now() - daysAgo * DAY;
+    return { id, updatedAt: t, deleted: false, payload: JSON.stringify({ text, date: t, createdAt: t }) };
+  }),
+});
+await waitFor(async () => {
+  await poke(mac.page);
+  return (await rowTitles(mac.page)).includes('Priya came by');
+});
+const topicLabels = (page) => page.$$eval('.topic-label', (els) => els.map((e) => e.textContent));
+await mac.page.keyboard.press('Escape');
+await mac.page.click('[aria-label="Topics"]');
+await mac.page.waitForSelector('.topic-node');
+const labels = await topicLabels(mac.page);
+ok(['garden', 'Priya', 'tomatoes'].every((t) => labels.includes(t)), 'recurring words and names appear as topics');
+await mac.page.click('.topic-node:has-text("garden")');
+ok((await mac.page.textContent('.topic-detail h3')) === 'garden' && (await mac.page.$$('.topic-detail .row')).length === 4, 'a topic lists the entries and ideas that mention it'); // the three above + the "Garden plan" idea
+ok((await mac.page.$$eval('.chip', (els) => els.map((e) => e.textContent))).some((t) => t.startsWith('Priya')), 'and the topics it is written about with');
+await mac.page.click('.topic-detail .row-btn:has-text("Priya came by")');
+ok((await mac.page.inputValue('.title-input')) === 'Priya came by', 'opening an entry from a topic shows it in the editor');
+await mac.page.click('.editor-pane .back-btn:has-text("Topics")');
+ok(await mac.page.isVisible('.topic-detail'), 'Back returns to the topic');
+await mac.page.click('.topic-hide');
+ok(await waitFor(async () => !(await topicLabels(mac.page)).includes('garden') && (await mac.page.isVisible('.topics-hidden'))), 'a hidden topic leaves the map');
+await mac.page.click('.topics-hidden .link-btn');
+ok(await waitFor(async () => (await topicLabels(mac.page)).includes('garden')), 'and comes back with Show');
+await mac.page.click('.topics-bar [role="tab"]:has-text("Over time")');
+ok((await mac.page.$$('.topic-time li')).length === labels.length, 'Over time lists the same topics by period');
+await mac.page.click('[aria-label="Close topics"]');
+await phone.page.click('[aria-label="Close settings"]'); // left open by the import above
+await poke(phone.page);
+await phone.page.click('[aria-label="Topics"]');
+ok(await phone.page.waitForSelector('.topic-node', { timeout: 5000 }).then(() => true, () => false), 'Topics opens on the phone');
+await phone.page.click('.topics-bar .back-btn');
+ok(await waitFor(async () => !(await phone.page.$('.app.is-topics'))), 'and Back returns to the journal');
+
+// 11. Launch speed: time from navigation to first entry row painted (local, warm cache)
 await phone.page.reload();
 await phone.page.waitForSelector('.row-title');
 await phone.page.waitForTimeout(300);
@@ -407,7 +452,7 @@ const t = await phone.page.evaluate(() => {
 });
 console.log(`  ℹ warm launch: timeline rendered at ${t.list} ms, first paint at ${t.fcp} ms (desktop Chromium, from service-worker cache)`);
 
-// 11. A new deploy reloads the app by itself, but never while an entry is open
+// 12. A new deploy reloads the app by itself, but never while an entry is open
 console.log('App update');
 const builtSw = readFileSync('dist/sw.js', 'utf8');
 const deploy = async (page, version) => {

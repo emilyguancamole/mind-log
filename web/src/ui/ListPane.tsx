@@ -17,8 +17,9 @@ import { ideas, loaded, query, section, selectedId, timeline } from '../store';
 import { syncStatus } from '../sync';
 import type { Entry, EntryKind } from '../types';
 import { clearSearch, newEntry, openEntry, showSection } from './actions';
-import { IconClose, IconCloud, IconCloudOff, IconPlus, IconSearch, IconSettings } from './icons';
+import { IconClose, IconCloud, IconCloudOff, IconPlus, IconSearch, IconSettings, IconTopics } from './icons';
 import { openSettings } from './Settings';
+import { closeTopics, openTopics, topicsOpen } from './TopicsPane';
 import { memo, wide } from './util';
 
 const FIRST_RENDER = 60;
@@ -71,6 +72,15 @@ export function ListPane() {
             <h1 class="app-title">Mind Log</h1>
             <div class="header-actions">
               <SyncButton />
+              <button
+                class={'icon-btn' + (topicsOpen.value ? ' is-on' : '')}
+                aria-label="Topics"
+                aria-pressed={topicsOpen.value}
+                title="Topics"
+                onClick={() => (topicsOpen.value && !sel ? closeTopics() : openTopics())}
+              >
+                <IconTopics />
+              </button>
               <button class="icon-btn" aria-label="Settings" onClick={() => openSettings()}>
                 <IconSettings />
               </button>

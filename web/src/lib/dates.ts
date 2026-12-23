@@ -12,6 +12,9 @@ const F = {
   time: make({ hour: 'numeric', minute: '2-digit' }),
   monthDay: make({ month: 'short', day: 'numeric' }),
   shortDate: make({ month: 'short', day: 'numeric', year: 'numeric' }),
+  monthShortYear: make({ month: 'short', year: 'numeric' }),
+  monthShort: make({ month: 'short' }),
+  monthNarrow: make({ month: 'narrow' }),
 };
 
 export const dayNumber = (t: number) => F.day.format(t);
@@ -21,6 +24,26 @@ export const monthYear = (t: number) => F.monthYear.format(t);
 export const fullDate = (t: number) => F.fullDate.format(t);
 export const longDate = (t: number) => F.longDate.format(t);
 export const timeOfDay = (t: number) => F.time.format(t);
+
+export const shortDate = (t: number) => F.shortDate.format(t);
+export const monthShortYear = (t: number) => F.monthShortYear.format(t);
+export const monthNarrow = (t: number) => F.monthNarrow.format(t);
+
+/** "Oct 2025 – Dec 2026", or one month when both fall in it. */
+export function monthSpan(from: number, to: number): string {
+  const a = monthShortYear(from);
+  const b = monthShortYear(to);
+  return a === b ? a : `${a} – ${b}`;
+}
+
+/** A calendar period starting at `start` and lasting `months`: "Mar 2026", "Jan–Mar 2026", "2026", "2024–2025". */
+export function periodLabel(start: number, months: number): string {
+  const d = new Date(start);
+  const year = d.getFullYear();
+  if (months === 1) return monthShortYear(start);
+  if (months < 12) return `${F.monthShort.format(start)}–${F.monthShort.format(new Date(year, d.getMonth() + months - 1, 1))} ${year}`;
+  return months === 12 ? String(year) : `${year}–${year + months / 12 - 1}`;
+}
 
 const pad = (n: number) => String(n).padStart(2, '0');
 

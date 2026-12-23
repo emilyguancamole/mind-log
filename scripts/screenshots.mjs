@@ -13,7 +13,9 @@ await server.listen();
 const base = 'http://localhost:5199/';
 const browser = await chromium.launch();
 
+const only = process.argv[4];
 async function shoot(name, { width, height, dark = false, setup }) {
+  if (only && !name.includes(only)) return;
   const ctx = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: scale,
@@ -89,6 +91,22 @@ await shoot('phone-idea-version-light', {
 });
 await shoot('mac-ideas-light', { ...mac, setup: openIdea });
 await shoot('mac-ideas-history-dark', { ...mac, dark: true, setup: openIdeaHistory });
+const topics = (p) => p.click('[aria-label="Topics"]');
+const topic = (name) => async (p) => {
+  await topics(p);
+  await p.click(`.topic-node:has-text("${name}")`);
+};
+const overTime = async (p) => {
+  await topics(p);
+  await p.click('.topics-bar [role="tab"]:has-text("Over time")');
+};
+await shoot('phone-topics-light', { ...phone, setup: topics });
+await shoot('phone-topics-dark', { ...phone, dark: true, setup: topics });
+await shoot('phone-topic-light', { ...phone, setup: topic('garden') });
+await shoot('phone-topics-time-light', { ...phone, setup: overTime });
+await shoot('mac-topics-light', { ...mac, setup: topic('Priya') });
+await shoot('mac-topics-dark', { ...mac, dark: true, setup: topics });
+await shoot('mac-topics-time-light', { ...mac, setup: overTime });
 await shoot('mac-light', { ...mac, setup: openFirst });
 await shoot('mac-dark', { ...mac, dark: true, setup: openFirst });
 

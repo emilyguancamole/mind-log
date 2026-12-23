@@ -13,6 +13,8 @@ your devices, and runs on Cloudflare's free tier, so there's no subscription.
 - **+ is one tap to typing**: a new entry dated now, keyboard up. Empty entries vanish on their own.
 - **Ideas tab** for notes that aren't tied to a date. Each idea keeps one version per day you change it,
   so you can read or restore how it looked earlier.
+- **Topics**: a map of what you write about, how those subjects connect, and when. Worked out on your
+  device from the words you use; nothing is sent anywhere.
 - **Works offline** and opens from disk. Every device keeps a full local copy.
 - **Syncs** iPhone ⇄ Mac through your own free Cloudflare Worker: on open, after edits, and every 20 s
   while open.
@@ -114,6 +116,8 @@ have it).
 - [ ] Instant push: a Durable Object WebSocket so open devices update without waiting for the 20 s poll.
 - [ ] Conflict copies instead of last-writer-wins when the same entry is edited on two devices offline.
 - [ ] `#tags`.
+- [ ] Topics by meaning: a small on-device embedding model (about 25 MB, downloaded once, on demand) so
+      "run" and "jog" land in one topic; a date-range filter for the map.
 
 **Later**
 - [ ] Photos (Cloudflare R2, free up to 10 GB).

@@ -44,6 +44,8 @@ export default defineConfig(({ mode }) => {
       emptyOutDir: true,
       target: 'es2022',
       assetsInlineLimit: demo ? 100_000 : 4096,
+      // The demo is shipped as one HTML file, so screens that normally load on demand are built in.
+      rollupOptions: demo ? { output: { inlineDynamicImports: true } } : undefined,
     },
     server: {
       host: true,

@@ -8,7 +8,10 @@ web/                     the app (Preact + TypeScript, built by Vite)
   src/sync.ts            when and how to sync
   src/sync-merge.ts      pure merge logic (unit tested)
   src/lib/versions.ts    per-day version history rules for ideas (unit tested)
-  src/ui/                components: ListPane, Editor, History, Settings, Confirm
+  src/lib/topics.ts      topic extraction and links for the Topics screen (unit tested)
+  src/lib/graph-layout.ts  places the topic map's nodes (unit tested)
+  src/ui/                components: ListPane, Editor, History, Settings, Confirm, TopicsPane
+  src/ui/TopicsView.tsx  the Topics screen itself, loaded on first open
   sw.template.js         service worker (precache list injected at build)
 worker/                  Cloudflare Worker + D1 migrations
 tests/                   unit tests (vitest)
@@ -61,6 +64,43 @@ version, and a day with no edits creates none.
 
 The launch snapshot stores the newest 40 journal entries and 20 ideas without their history; history is
 merged back from IndexedDB when it loads.
+
+## Topics
+
+The Topics screen shows what the journal is about, how those subjects relate, and when each was written
+about. It is derived from the entries every time; nothing about it is stored or synced.
+
+**How topics are found** (`lib/topics.ts`, pure):
+
+1. Each entry is split into words. Grammar and diary filler ("today", "really", "felt") are dropped.
+2. Inflections fold onto a word you actually wrote: "walked" and "walking" join "walk" if "walk" appears.
+3. Two words that sit side by side in at least 80% of their entries become one topic ("olive oil").
+4. A topic must recur: 2 entries, or 3 once the journal passes 30 entries. Topics are ranked by entries,
+   with title words counting twice, names (capitalised mid-sentence) ×1.5, and `#tags` ×2. The top 36 are
+   kept (22 on iPhone).
+5. Two topics are **linked** when at least 2 entries mention both. Strength is
+   `shared / √(entries A × entries B)`. Each topic keeps its 3 strongest links so the map stays readable.
+
+**When** comes from the entry dates (ideas: last edit). On the map a topic is coloured by its median
+mention; "Over time" and each topic's detail show the full spread by month, quarter or year.
+
+**Layout** (`lib/graph-layout.ts`, pure): a small force-directed layout (links attract, everything else
+repels, a pull to the middle shaped like the screen), then a pass that separates any circle or label that
+still overlaps. It is deterministic, so the map only changes when the journal does.
+
+**Cost.** None of this is on the launch path:
+
+- `ui/TopicsView.tsx` and both lib files are a separate chunk (about 9 KB gzipped), fetched the first time
+  Topics is opened and precached by the service worker so it works offline.
+- Reading an entry into words is cached per entry object. Entries are immutable, so only new or edited
+  entries are re-read. The first read runs in 8 ms slices so a long journal never freezes the screen.
+- Nothing is recomputed while an entry is open on top of the screen (no work per keystroke).
+- Measured in Node: 500 entries of 180 words take about 40 ms to read (once) and 55 ms to build the map;
+  3,000 entries take about 180 ms and 200 ms.
+
+**Limits.** This is word statistics, not understanding: "run" and "jog" are different topics, and a word
+with two meanings is one topic. Noise words can be hidden per device (**Hide this topic**, stored in
+settings). If that is not enough, the next step is sentence embeddings; see the README roadmap.
 
 ## Launch path (the "open the app" moment)
 

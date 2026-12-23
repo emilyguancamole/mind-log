@@ -60,4 +60,6 @@ export interface Settings {
   /** Empty = same origin as the app (the normal Cloudflare deployment). */
   syncUrl: string;
   syncToken: string;
+  /** Topic keys hidden from the Topics view on this device. */
+  hiddenTopics: string[];
 }
