@@ -84,7 +84,9 @@ character in it, and leaving it empty discards it, as in Apple Notes.
 keystroke → (350 ms debounce) → store + IndexedDB → (1.5 s debounce) → POST /api/sync
 ```
 
-The editor uses uncontrolled `<textarea>`s, so typing never re-renders the list. When the app is hidden
+The editor uses uncontrolled fields, so typing never re-renders the list. The body is a `contenteditable`
+that shows bullets, bold and italic, but entries are always stored as Markdown text (`lib/markdown.ts`,
+`ui/rich-text.ts`). When the app is hidden
 (you switch apps or lock the phone), it immediately flushes the editor and sends a `keepalive` sync, because
 iOS can suspend a backgrounded web app at any time.
 

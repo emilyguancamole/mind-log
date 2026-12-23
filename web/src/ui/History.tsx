@@ -2,6 +2,7 @@ import { signal, useSignal } from '@preact/signals';
 import { useEffect, useRef } from 'preact/hooks';
 import { dayLabel, dayPhrase, fullDate } from '../lib/dates';
 import { splitTitle, summarizeText, wordCount } from '../lib/text';
+import { markdownToHtml } from '../lib/markdown';
 import { entries, restoreVersion } from '../store';
 import type { Version } from '../types';
 import { flushEditor } from './editor-state';
@@ -126,7 +127,8 @@ function VersionText({ text }: { text: string }) {
   return (
     <article class="version-text">
       <h3>{title}</h3>
-      {body && <p>{body}</p>}
+      {/* markdownToHtml escapes the text */}
+      {body && <div class="rich-text" dangerouslySetInnerHTML={{ __html: markdownToHtml(body) }} />}
     </article>
   );
 }

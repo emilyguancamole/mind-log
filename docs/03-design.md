@@ -59,6 +59,8 @@
 | --- | --- |
 | Tap **+** | New entry dated now, title focused, keyboard up, all inside the same tap. |
 | Return in the title | Moves to the body; text after the caret moves with it. Backspace at the start of the body joins it back. |
+| Type `- ` or `* ` at the start of a line | Becomes a bullet. Return continues the list; Return on an empty bullet, or Backspace at its start, ends it. |
+| Type `**words**` / `*words*` | Becomes **bold** / *italic* (also `⌘B` / `⌘I`). Body only; the title stays plain. |
 | Tap **+** on the Ideas tab | New idea instead of a journal entry; same one-tap-to-typing behaviour. |
 | ⋯ → Move to Ideas / Journal | Converts an entry in place; an idea's history is kept. |
 | Leave an empty entry | It's discarded. Nothing to cancel. |
@@ -173,7 +175,6 @@ search + **+** in thumb reach. What didn't:
 
 ## Next design questions
 
-- **Light Markdown rendering** in the editor (bold, lists, headings) while keeping plain-text storage.
 - **Photos**: one hero image per entry, the way Day One shows it in the timeline (stored in Cloudflare R2,
   free up to 10 GB).
 - **Calendar view** and streaks: a month grid showing which days have entries.

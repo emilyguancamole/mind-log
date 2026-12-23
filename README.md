@@ -113,7 +113,7 @@ have it).
       already treats it as opaque).
 - [ ] Instant push: a Durable Object WebSocket so open devices update without waiting for the 20 s poll.
 - [ ] Conflict copies instead of last-writer-wins when the same entry is edited on two devices offline.
-- [ ] Light Markdown rendering in the editor; `#tags`.
+- [ ] `#tags`.
 
 **Later**
 - [ ] Photos (Cloudflare R2, free up to 10 GB).

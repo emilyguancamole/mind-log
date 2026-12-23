@@ -228,7 +228,7 @@ await mac.page.click('.editor-pane .date-line');
 await mac.page.click('.version-list .row-btn >> nth=1');
 ok((await mac.page.textContent('.version-text')).includes('first draft'), 'the earlier version is readable');
 await mac.page.click('.sheet-foot .pill-btn');
-ok((await mac.page.inputValue('.body-input')) === 'first draft', 'restore brings back the earlier text');
+ok((await mac.page.innerText('.body-input')) === 'first draft', 'restore brings back the earlier text');
 await phone.page.click('[role="tab"]:has-text("Ideas")');
 ok(
   await waitFor(async () => {
@@ -250,7 +250,9 @@ await sync({
 });
 const macText = async (title) => {
   await mac.page.click(`.row-btn:has-text("${title}")`);
-  return `${await mac.page.inputValue('.title-input')}\n${await mac.page.inputValue('.body-input')}`;
+  // Line by line: innerText reports a blank line as two newlines.
+  const lines = await mac.page.$$eval('.body-input > div', (els) => els.map((e) => e.textContent));
+  return [await mac.page.inputValue('.title-input'), ...lines].join('\n');
 };
 ok(
   await waitFor(async () => {
@@ -284,7 +286,117 @@ ok(
 ok((await macText('New import')) === 'New import\n\nWalk', 'imported title has no "#"');
 ok((await macText('Old import')) === 'Old import\n\nEdited since', 're-import removes the old "#" and keeps edits');
 
-// 9. Launch speed: time from navigation to first entry row painted (local, warm cache)
+// 9. Formatting: typed Markdown turns into real formatting, and is stored as Markdown
+console.log('Formatting');
+{
+  const { page } = mac;
+  const kb = page.keyboard;
+  const body = () => page.$eval('.body-input', (e) => e.innerHTML);
+  const stored = async (title) => {
+    const { changes } = await (await sync({ cursor: 0, changes: [] })).json();
+    return changes.map((c) => (c.payload ? JSON.parse(c.payload).text : '')).find((t) => t.startsWith(title));
+  };
+  const saves = async (title, expected, msg) => {
+    const pass = await waitFor(async () => (await stored(title)) === expected, 8000);
+    ok(pass, msg);
+    if (!pass) console.log('    got', JSON.stringify(await stored(title)), '\n    dom', await body());
+  };
+  const start = async (title) => {
+    await kb.press('Escape');
+    await page.click('.icon-btn.accent');
+    await kb.type(title);
+    await kb.press('Enter');
+  };
+  await page.click('[role="tab"]:has-text("Journal")');
+
+  await start('Fmt one');
+  await kb.type('- milk');
+  await kb.press('Enter');
+  await kb.type('eggs');
+  await kb.press('Enter');
+  await kb.press('Enter');
+  await kb.type('Then **very bold** and *slanted* and ***both*** end, 2 * 3 * 4 <b>');
+  await kb.press('Enter');
+  await kb.press('Enter');
+  await kb.type('* last');
+  ok((await page.$$('.body-input li')).length === 3, '"- " and "* " become bullets, Return continues the list');
+  // Computed style, because browsers differ in the tags they use.
+  const [bold, italic] = await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.querySelector('.body-input'), NodeFilter.SHOW_TEXT);
+    const found = [[], []];
+    while (walker.nextNode()) {
+      const s = getComputedStyle(walker.currentNode.parentElement);
+      if (s.fontWeight >= 600) found[0].push(walker.currentNode.data);
+      if (s.fontStyle === 'italic') found[1].push(walker.currentNode.data);
+    }
+    return found.map(String);
+  });
+  ok(bold === 'very bold,both' && italic === 'slanted,both', '** makes bold, * makes italic, and typing carries on plain');
+  if (bold !== 'very bold,both') console.log('    dom', await body());
+  const one = 'Fmt one\n- milk\n- eggs\nThen **very bold** and *slanted* and ***both*** end, 2 * 3 * 4 <b>\n\n- last';
+  await saves('Fmt one', one, 'stored as Markdown');
+
+  await kb.press('Escape');
+  await page.reload();
+  await page.click('.row-btn:has-text("Fmt one")');
+  ok((await page.$$('.body-input li')).length === 3 && (await page.$$('.body-input b')).length === 2, 'formatting is back after a reload');
+  await page.click('.body-input li >> nth=2');
+  await kb.press('End');
+  await kb.type('!');
+  await saves('Fmt one', one + '!', 'editing leaves the rest of the text untouched');
+
+  for (let i = 0; i < 'last!'.length; i++) await kb.press('ArrowLeft'); // Home doesn't move the caret on macOS
+  await kb.press('Backspace');
+  await saves('Fmt one', one.replace('- last', 'last') + '!', 'Backspace at the start of a bullet removes the bullet');
+
+  // Copy everything (as Markdown) and paste it into the middle of a line in another entry.
+  await page.evaluate(() => {
+    window.copied = new DataTransfer();
+    getSelection().selectAllChildren(document.querySelector('.body-input'));
+    document.querySelector('.body-input').dispatchEvent(new ClipboardEvent('copy', { clipboardData: window.copied, bubbles: true, cancelable: true }));
+  });
+  const copied = await page.evaluate(() => window.copied.getData('text/plain'));
+  ok('Fmt one\n' + copied === one.replace('- last', 'last') + '!', 'copy gives Markdown');
+  await start('Fmt two');
+  await kb.type('xy');
+  await kb.press('ArrowLeft');
+  const paste = (text) =>
+    page.evaluate((t) => {
+      const d = new DataTransfer();
+      d.setData('text/plain', t);
+      document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
+    }, text);
+  await paste('one **b**\n\ntwo');
+  await saves('Fmt two', 'Fmt two\nxone **b**\n\ntwoy', 'multi-line paste keeps lines and formatting');
+
+  await start('Fmt three');
+  await paste('- a\n- *b*\nplain <img src=x onerror=alert(1)>');
+  await saves('Fmt three', 'Fmt three\n- a\n- *b*\nplain <img src=x onerror=alert(1)>', 'pasted lists work and HTML stays text');
+
+  await start('Fmt four');
+  await kb.type('one ');
+  await kb.press('ControlOrMeta+b');
+  await kb.type('two');
+  await kb.press('ControlOrMeta+b');
+  await kb.type(' three');
+  await kb.press('ControlOrMeta+u');
+  await kb.type(' four');
+  await saves('Fmt four', 'Fmt four\none **two** three four', 'the bold shortcut works; underline is ignored');
+  await page.click('.row-btn:has-text("Fmt two")');
+  await page.click('.body-input');
+  for (let i = 0; i < 5; i++) await kb.press('ControlOrMeta+z');
+  ok(!(await body()).includes('three'), 'undo never brings in text from another entry');
+  await saves('Fmt two', 'Fmt two\nxone **b**\n\ntwoy', 'and leaves this one alone');
+
+  await start('Fmt five');
+  await kb.type('- ');
+  await kb.press('Backspace');
+  await kb.press('Backspace');
+  ok(await page.evaluate(() => document.activeElement.classList.contains('title-input')), 'Backspace leaves an empty bullet, then goes back to the title');
+  await kb.press('Escape');
+}
+
+// 10. Launch speed: time from navigation to first entry row painted (local, warm cache)
 await phone.page.reload();
 await phone.page.waitForSelector('.row-title');
 await phone.page.waitForTimeout(300);
@@ -295,7 +407,7 @@ const t = await phone.page.evaluate(() => {
 });
 console.log(`  ℹ warm launch: timeline rendered at ${t.list} ms, first paint at ${t.fcp} ms (desktop Chromium, from service-worker cache)`);
 
-// 9. A new deploy reloads the app by itself, but never while an entry is open
+// 11. A new deploy reloads the app by itself, but never while an entry is open
 console.log('App update');
 const builtSw = readFileSync('dist/sw.js', 'utf8');
 const deploy = async (page, version) => {

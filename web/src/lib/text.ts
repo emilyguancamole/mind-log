@@ -1,5 +1,7 @@
 /** Pure text helpers — no DOM, so they can be unit tested in Node. */
 
+import { stripInline } from './markdown';
+
 /** Editor model: the first line is the title, everything after the first newline is the body. */
 export function splitTitle(text: string): { title: string; body: string } {
   const i = text.indexOf('\n');
@@ -33,7 +35,7 @@ export function summarize(entry: { text: string }): Summary {
 }
 
 export function summarizeText(text: string): Summary {
-  const lines = text.split('\n');
+  const lines = stripInline(text).split('\n');
   let i = 0;
   while (i < lines.length && !lines[i].trim()) i++;
   if (i >= lines.length) return { title: '', preview: '' };
@@ -54,7 +56,7 @@ export function bodyAfterTitle(text: string): string {
 }
 
 export function wordCount(text: string): number {
-  const m = text.match(/\S+/g);
+  const m = text.replace(/^[-*] /gm, '').match(/\S+/g);
   return m ? m.length : 0;
 }
 
@@ -65,13 +67,13 @@ export function searchTerms(q: string): string[] {
 
 export function matches(text: string, terms: string[]): boolean {
   if (!terms.length) return true;
-  const t = text.toLowerCase();
+  const t = stripInline(text).toLowerCase();
   return terms.every((term) => t.includes(term));
 }
 
 /** A window of text around the first hit, so search results show why they matched. */
 export function snippet(text: string, terms: string[], max = 200): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
+  const flat = stripInline(text).replace(/\s+/g, ' ').trim();
   if (!terms.length) return clip(flat, max);
   const lower = flat.toLowerCase();
   let at = -1;

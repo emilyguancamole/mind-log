@@ -1,15 +1,16 @@
 import { joinTitle, splitTitle } from '../lib/text';
 import { updateEntry } from '../store';
 import type { Entry } from '../types';
+import { getMarkdown, setMarkdown } from './rich-text';
 
 /**
- * The editor uses uncontrolled <textarea>s (fast typing, no caret jumps on iOS) and commits to the store
- * on a short debounce, so the list isn't re-rendered on every keystroke.
+ * The editor uses uncontrolled fields (fast typing, no caret jumps on iOS): a <textarea> for the title and a
+ * contenteditable for the formatted body (see rich-text.ts). They commit to the store on a short debounce, so the list isn't re-rendered on every keystroke.
  */
 
 export const editorFields: {
   title: HTMLTextAreaElement | null;
-  body: HTMLTextAreaElement | null;
+  body: HTMLElement | null;
   scroller: HTMLElement | null;
 } = { title: null, body: null, scroller: null };
 
@@ -33,7 +34,6 @@ export function autoGrow(el: HTMLTextAreaElement | null) {
 
 export function autoGrowAll() {
   autoGrow(editorFields.title);
-  autoGrow(editorFields.body);
 }
 
 function setValuePreservingCaret(el: HTMLTextAreaElement, value: string) {
@@ -47,7 +47,7 @@ function setValuePreservingCaret(el: HTMLTextAreaElement, value: string) {
 export function loadIntoEditor(entry: Entry | null) {
   const { title, body } = splitTitle(entry?.text ?? '');
   if (editorFields.title) setValuePreservingCaret(editorFields.title, title);
-  if (editorFields.body) setValuePreservingCaret(editorFields.body, body);
+  if (editorFields.body) setMarkdown(editorFields.body, body);
   editorState.id = entry?.id ?? null;
   editorState.text = entry?.text ?? '';
   pending = false;
@@ -73,7 +73,7 @@ export function flushEditor() {
   const { title, body } = editorFields;
   const id = editorState.id;
   if (!id || !title || !body) return;
-  const text = joinTitle(title.value, body.value);
+  const text = joinTitle(title.value, getMarkdown(body));
   if (text === editorState.text) return;
   editorState.text = text;
   updateEntry(id, { text });

@@ -1,7 +1,7 @@
 import { useSignal } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import { dayPhrase, fromLocalInput, fullDate, timeOfDay, toLocalInput, weekdayLong } from '../lib/dates';
-import { wordCount } from '../lib/text';
+import { splitTitle, wordCount } from '../lib/text';
 import { deleteEntry, isDraft, section, selected, updateEntry } from '../store';
 import type { Entry } from '../types';
 import { DEMO } from '../sync';
@@ -19,7 +19,19 @@ import {
 } from './editor-state';
 import { openHistory } from './History';
 import { IconBack, IconCalendar, IconCopy, IconHistory, IconMore, IconMove, IconPlus, IconShare, IconTrash } from './icons';
-import { sectionLabel, wide } from './util';
+import {
+  bulletAtCaretStart,
+  caretAtStart,
+  copyMarkdown,
+  focusLine,
+  formatAsTyped,
+  getMarkdown,
+  markEmpty,
+  pasteMarkdown,
+  setMarkdown,
+  toggleBullet,
+} from './rich-text';
+import { isTyping, sectionLabel, wide } from './util';
 
 export function EditorPane() {
   const entry = selected.value;
@@ -27,15 +39,13 @@ export function EditorPane() {
   const focused = useSignal(false);
   const menuOpen = useSignal(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
-  const bodyRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     editorFields.title = titleRef.current;
-    editorFields.body = bodyRef.current;
     editorFields.scroller = scrollRef.current;
     return () => {
-      editorFields.title = editorFields.body = editorFields.scroller = null;
+      editorFields.title = editorFields.scroller = null;
     };
   }, []);
 
@@ -71,13 +81,12 @@ export function EditorPane() {
     const nl = t.value.indexOf('\n');
     if (nl !== -1) {
       // A multi-line paste into the title: first line stays, the rest flows into the body.
-      const b = bodyRef.current!;
+      const b = editorFields.body!;
       const after = t.value.slice(nl + 1);
+      const body = getMarkdown(b);
       t.value = t.value.slice(0, nl);
-      b.value = after + (b.value ? `\n${b.value}` : '');
-      b.focus();
-      b.setSelectionRange(after.length, after.length);
-      autoGrow(b);
+      setMarkdown(b, after + (body ? `\n${body}` : ''));
+      focusLine(b, after.split('\n').length - 1, 'end');
     }
     autoGrow(t);
     scheduleCommit();
@@ -86,41 +95,48 @@ export function EditorPane() {
   const onTitleKey = (e: KeyboardEvent) => {
     if (e.isComposing) return;
     const t = e.currentTarget as HTMLTextAreaElement;
-    const b = bodyRef.current!;
+    const b = editorFields.body!;
     if (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
       const after = t.value.slice(t.selectionEnd);
       t.value = t.value.slice(0, t.selectionStart);
-      if (after) b.value = after + (b.value ? `\n${b.value}` : '');
-      autoGrowAll();
+      if (after) {
+        const body = getMarkdown(b);
+        setMarkdown(b, after + (body ? `\n${body}` : ''));
+      }
+      autoGrow(t);
       scheduleCommit();
-      b.focus();
-      b.setSelectionRange(0, 0);
+      focusLine(b, 0, 'start');
     } else if (e.key === 'ArrowDown' && t.selectionStart === t.value.length) {
       e.preventDefault();
-      b.focus();
-      b.setSelectionRange(0, 0);
+      focusLine(b, 0, 'start');
     }
   };
 
   const onBodyKey = (e: KeyboardEvent) => {
     if (e.isComposing) return;
-    const b = e.currentTarget as HTMLTextAreaElement;
+    const b = e.currentTarget as HTMLElement;
     const t = titleRef.current!;
-    const atStart = b.selectionStart === 0 && b.selectionEnd === 0;
-    if (e.key === 'Backspace' && atStart) {
+    const format = { b: 'bold', i: 'italic' }[e.key.toLowerCase()];
+    if (format && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey) {
+      e.preventDefault();
+      document.execCommand(format);
+    } else if (e.key === 'Backspace' && bulletAtCaretStart(b)) {
+      // First remove the bullet; a second Backspace joins the line above, as in Notes.
+      e.preventDefault();
+      toggleBullet();
+    } else if (e.key === 'Backspace' && caretAtStart(b)) {
       // Join the body's first line back onto the title, like deleting a newline in one document.
       e.preventDefault();
-      const nl = b.value.indexOf('\n');
-      const first = nl === -1 ? b.value : b.value.slice(0, nl);
+      const { title: first, body: rest } = splitTitle(getMarkdown(b));
       const pos = t.value.length;
       t.value += first;
-      b.value = nl === -1 ? '' : b.value.slice(nl + 1);
-      autoGrowAll();
+      setMarkdown(b, rest);
+      autoGrow(t);
       scheduleCommit();
       t.focus();
       t.setSelectionRange(pos, pos);
-    } else if (e.key === 'ArrowUp' && atStart) {
+    } else if (e.key === 'ArrowUp' && caretAtStart(b)) {
       e.preventDefault();
       t.focus();
       t.setSelectionRange(t.value.length, t.value.length);
@@ -128,7 +144,9 @@ export function EditorPane() {
   };
 
   const onBodyInput = (e: Event) => {
-    autoGrow(e.currentTarget as HTMLTextAreaElement);
+    const b = e.currentTarget as HTMLElement;
+    formatAsTyped(b, e as InputEvent);
+    markEmpty(b);
     scheduleCommit();
   };
 
@@ -136,9 +154,7 @@ export function EditorPane() {
   const onScrollerClick = (e: MouseEvent) => {
     const target = e.target as HTMLElement;
     if (!entry || !target.classList.contains('editor-tap-zone')) return;
-    const b = bodyRef.current!;
-    b.focus();
-    b.setSelectionRange(b.value.length, b.value.length);
+    focusLine(editorFields.body!, -1, 'end');
   };
 
   return (
@@ -147,10 +163,10 @@ export function EditorPane() {
       aria-label="Entry"
       // "Done" only appears while a text field is being edited — not when a toolbar button takes focus,
       // which would shift the bar under the pointer mid-click.
-      onFocusIn={(e) => (focused.value = (e.target as HTMLElement).tagName === 'TEXTAREA')}
+      onFocusIn={(e) => (focused.value = isTyping(e.target as HTMLElement))}
       onFocusOut={(e) => {
         const next = (e as FocusEvent).relatedTarget as HTMLElement | null;
-        if (next?.tagName !== 'TEXTAREA' || !(e.currentTarget as HTMLElement).contains(next)) {
+        if (!isTyping(next) || !(e.currentTarget as HTMLElement).contains(next)) {
           focused.value = false;
           flushEditor();
         }
@@ -203,16 +219,8 @@ export function EditorPane() {
             onInput={onTitleInput}
             onKeyDown={onTitleKey}
           />
-          <textarea
-            ref={bodyRef}
-            class="body-input"
-            placeholder="Start writing…"
-            aria-label="Entry text"
-            autocapitalize="sentences"
-            spellcheck
-            onInput={onBodyInput}
-            onKeyDown={onBodyKey}
-          />
+          {/* Keyed so each entry gets a fresh element: undo must never bring back another entry's text. */}
+          <BodyField key={entry?.id ?? ''} onInput={onBodyInput} onKeyDown={onBodyKey} />
         </div>
       </div>
 
@@ -226,6 +234,47 @@ export function EditorPane() {
         </div>
       )}
     </section>
+  );
+}
+
+function BodyField({ onInput, onKeyDown }: { onInput: (e: Event) => void; onKeyDown: (e: KeyboardEvent) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // Runs before EditorPane's own layout effect, which then loads the entry into this element.
+  useLayoutEffect(() => {
+    const el = ref.current!;
+    editorFields.body = el;
+    setMarkdown(el, '');
+    return () => {
+      if (editorFields.body === el) editorFields.body = null;
+    };
+  }, []);
+
+  const onCopy = (e: ClipboardEvent) => copyMarkdown(e.currentTarget as HTMLElement, e);
+  return (
+    <div
+      ref={ref}
+      class="body-input rich-text"
+      contentEditable
+      role="textbox"
+      aria-multiline="true"
+      aria-label="Entry text"
+      data-placeholder="Start writing…"
+      autocapitalize="sentences"
+      spellcheck
+      onInput={onInput}
+      onKeyDown={onKeyDown}
+      onCopy={onCopy}
+      onCut={onCopy}
+      onPaste={pasteMarkdown}
+      // Only what Markdown can store may get in: no underline (⌘U), no dropped images or links.
+      onBeforeInput={(e) => {
+        const type = (e as InputEvent).inputType;
+        if (type.startsWith('format') && type !== 'formatBold' && type !== 'formatItalic') e.preventDefault();
+      }}
+      onDrop={(e) => {
+        if (e.dataTransfer?.types.some((t) => t === 'Files' || t === 'text/uri-list')) e.preventDefault();
+      }}
+    />
   );
 }
 
