@@ -73,6 +73,7 @@
 | Tap **+** | New entry dated now, title focused, keyboard up, all inside the same tap. |
 | Return in the title | Moves to the body; text after the caret moves with it. Backspace at the start of the body joins it back. |
 | Type `- ` or `* ` at the start of a line | Becomes a bullet. Return continues the list; Return on an empty bullet, or Backspace at its start, ends it. |
+| Tab / Shift+Tab in a bullet | Nests it under the one above / moves it back out. On iPhone, type `- ` at the start of the bullet to nest it and Backspace there to move it out. |
 | Type `**words**` / `*words*` | Becomes **bold** / *italic* (also `⌘B` / `⌘I`). Body only; the title stays plain. |
 | Tap **+** on the Ideas tab | New idea instead of a journal entry; same one-tap-to-typing behaviour. |
 | ⋯ → Move to Ideas / Journal | Converts an entry in place; an idea's history is kept. |

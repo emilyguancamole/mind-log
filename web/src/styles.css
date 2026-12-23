@@ -813,6 +813,12 @@ kbd {
   padding-left: 1.25em;
   list-style: disc;
 }
+.rich-text ul ul {
+  list-style: circle;
+}
+.rich-text ul ul ul {
+  list-style: square;
+}
 .rich-text li::marker {
   color: var(--accent);
 }

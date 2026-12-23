@@ -388,6 +388,36 @@ console.log('Formatting');
   ok(!(await body()).includes('three'), 'undo never brings in text from another entry');
   await saves('Fmt two', 'Fmt two\nxone **b**\n\ntwoy', 'and leaves this one alone');
 
+  await start('Fmt nested');
+  await kb.type('- a');
+  await kb.press('Tab'); // nothing above to nest under
+  await kb.press('Enter');
+  await kb.press('Tab');
+  await kb.type('b');
+  await kb.press('Enter');
+  await kb.type('- c'); // nesting without a Tab key (iPhone)
+  await kb.press('Enter');
+  await kb.press('Shift+Tab');
+  await kb.type('d');
+  await kb.press('Enter');
+  await kb.press('Enter'); // Return on an empty nested bullet moves it out
+  await kb.type('e');
+  const nested = 'Fmt nested\n- a\n  - b\n    - c\n  - d\n- e';
+  await saves('Fmt nested', nested, 'Tab, Shift+Tab, "- " and Return nest and un-nest bullets');
+  await kb.press('Escape');
+  await page.reload();
+  await page.click('.row-btn:has-text("Fmt nested")');
+  await page.click('.body-input li:has-text("d")');
+  await kb.press('ArrowRight');
+  await kb.press('ArrowLeft');
+  await kb.press('ArrowLeft');
+  await kb.press('Backspace');
+  await saves('Fmt nested', nested.replace('  - d', '- d'), 'after a reload, Backspace moves a nested bullet out one level');
+
+  await start('Fmt paste');
+  await paste('- a\n  - b\n    - c\n- d');
+  await saves('Fmt paste', 'Fmt paste\n- a\n  - b\n    - c\n- d', 'pasted nested lists stay nested');
+
   await start('Fmt five');
   await kb.type('- ');
   await kb.press('Backspace');

@@ -1,5 +1,5 @@
 /**
- * The small Markdown subset the editor formats: `- ` / `* ` bullets, **bold** and *italic*.
+ * The small Markdown subset the editor formats: `- ` / `* ` bullets (nested by indenting), **bold** and *italic*.
  * Entries stay plain Markdown text everywhere (storage, sync, export); this only turns it into HTML and back.
  */
 
@@ -10,7 +10,8 @@ export interface Run {
 }
 
 export interface Line {
-  bullet: boolean;
+  /** 0 = plain line, 1 = bullet, 2 = bullet inside a bullet, … */
+  depth: number;
   runs: Run[];
 }
 
@@ -31,10 +32,23 @@ export function parseInline(text: string, bold = false, italic = false): Run[] {
   return runs;
 }
 
-export function parseLine(line: string): Line {
-  const bullet = /^[-*] /.test(line);
-  return { bullet, runs: parseInline(bullet ? line.slice(2) : line) };
+/** Nesting is relative, as in Markdown: a bullet indented 2+ spaces further than the one above is its child. */
+export function parseLines(text: string): Line[] {
+  let indents: number[] = []; // indentation of each open list level
+  return text.split('\n').map((raw) => {
+    const m = /^([ \t]*)[-*] (.*)$/.exec(raw);
+    if (!m) {
+      indents = [];
+      return { depth: 0, runs: parseInline(raw) };
+    }
+    const indent = m[1].replace(/\t/g, '    ').length;
+    while (indents.length && indents[indents.length - 1] > indent) indents.pop();
+    if (!indents.length || indent >= indents[indents.length - 1] + 2) indents.push(indent);
+    return { depth: indents.length, runs: parseInline(m[2]) };
+  });
 }
+
+const bulletPrefix = (depth: number) => (depth ? '  '.repeat(depth - 1) + '- ' : '');
 
 /** Markers must touch the words they format, so spaces at the edges move outside. */
 function wrap(marker: string, s: string): string {
@@ -69,7 +83,7 @@ export function inlineToMarkdown(runs: Run[]): string {
 }
 
 export function linesToMarkdown(lines: Line[]): string {
-  return lines.map((l) => (l.bullet ? '- ' : '') + inlineToMarkdown(l.runs)).join('\n');
+  return lines.map((l) => bulletPrefix(l.depth) + inlineToMarkdown(l.runs)).join('\n');
 }
 
 const escapeHtml = (s: string) =>
@@ -85,27 +99,30 @@ export function inlineToHtml(runs: Run[]): string {
     .join('');
 }
 
-/** One <div> per line, bullets as <ul><li>: the same shape browsers produce while editing. Text is escaped. */
+/**
+ * One <div> per line, bullets as <ul><li>, nested lists as a <ul> directly inside the <ul>: the same shape
+ * browsers produce while editing. Text is escaped.
+ */
 export function markdownToHtml(text: string): string {
-  return text
-    .split('\n')
-    .map((raw) => {
-      const { bullet, runs } = parseLine(raw);
-      const html = inlineToHtml(runs) || '<br>';
-      return bullet ? `<ul><li>${html}</li></ul>` : `<div>${html}</div>`;
-    })
-    .join('')
-    .replaceAll('</ul><ul>', '');
+  let html = '';
+  let open = 0;
+  const nestTo = (depth: number) => {
+    html += depth > open ? '<ul>'.repeat(depth - open) : '</ul>'.repeat(open - depth);
+    open = depth;
+  };
+  for (const { depth, runs } of parseLines(text)) {
+    nestTo(depth);
+    const tag = depth ? 'li' : 'div';
+    html += `<${tag}>${inlineToHtml(runs) || '<br>'}</${tag}>`;
+  }
+  nestTo(0);
+  return html;
 }
 
 /** The text as it reads on screen, without ** and * (for previews and search). Bullets keep their "- ". */
 export function stripInline(text: string): string {
   if (!text.includes('*')) return text;
-  return text
-    .split('\n')
-    .map((raw) => {
-      const { bullet, runs } = parseLine(raw);
-      return (bullet ? '- ' : '') + runs.map((r) => r.text).join('');
-    })
+  return parseLines(text)
+    .map((l) => bulletPrefix(l.depth) + l.runs.map((r) => r.text).join(''))
     .join('\n');
 }

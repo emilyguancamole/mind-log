@@ -26,10 +26,13 @@ import {
   focusLine,
   formatAsTyped,
   getMarkdown,
+  inBullet,
+  indentBullet,
+  isNested,
   markEmpty,
+  outdentBullet,
   pasteMarkdown,
   setMarkdown,
-  toggleBullet,
 } from './rich-text';
 import { topicsOpen } from './TopicsPane';
 import { isTyping, sectionLabel, wide } from './util';
@@ -123,9 +126,13 @@ export function EditorPane() {
       e.preventDefault();
       document.execCommand(format);
     } else if (e.key === 'Backspace' && bulletAtCaretStart(b)) {
-      // First remove the bullet; a second Backspace joins the line above, as in Notes.
+      // First step out of the bullet, level by level; then Backspace joins the line above, as in Notes.
       e.preventDefault();
-      toggleBullet();
+      outdentBullet(b);
+    } else if (e.key === 'Tab' && !e.metaKey && !e.ctrlKey && !e.altKey && inBullet(b)) {
+      e.preventDefault();
+      if (!e.shiftKey) indentBullet(b);
+      else if (isNested(b)) outdentBullet(b);
     } else if (e.key === 'Backspace' && caretAtStart(b)) {
       // Join the body's first line back onto the title, like deleting a newline in one document.
       e.preventDefault();
@@ -271,7 +278,7 @@ function BodyField({ onInput, onKeyDown }: { onInput: (e: Event) => void; onKeyD
       // Only what Markdown can store may get in: no underline (⌘U), no dropped images or links.
       onBeforeInput={(e) => {
         const type = (e as InputEvent).inputType;
-        if (type.startsWith('format') && type !== 'formatBold' && type !== 'formatItalic') e.preventDefault();
+        if (/^format(?!(Bold|Italic|Indent|Outdent)$)/.test(type)) e.preventDefault();
       }}
       onDrop={(e) => {
         if (e.dataTransfer?.types.some((t) => t === 'Files' || t === 'text/uri-list')) e.preventDefault();

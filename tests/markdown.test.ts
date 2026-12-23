@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { inlineToMarkdown, linesToMarkdown, markdownToHtml, parseInline, parseLine, stripInline } from '../web/src/lib/markdown';
+import { inlineToMarkdown, linesToMarkdown, markdownToHtml, parseInline, parseLines, stripInline } from '../web/src/lib/markdown';
 import { matches, summarizeText, wordCount } from '../web/src/lib/text';
 
-const roundTrip = (t: string) => linesToMarkdown(t.split('\n').map(parseLine));
+const roundTrip = (t: string) => linesToMarkdown(parseLines(t));
 
 describe('markdown', () => {
   it('renders bullets, bold and italic, and escapes HTML', () => {
@@ -12,8 +12,8 @@ describe('markdown', () => {
     expect(markdownToHtml('***x***')).toBe('<div><b><i>x</i></b></div>');
   });
   it('leaves stray asterisks alone', () => {
-    for (const t of ['2 * 3 * 4', '**', '***', '*****', '** a **', '*a', 'a* b*', '2 *3 * 4', '  - nested', '-x', '']) {
-      expect(parseLine(t)).toEqual({ bullet: false, runs: t ? [{ text: t, bold: false, italic: false }] : [] });
+    for (const t of ['2 * 3 * 4', '**', '***', '*****', '** a **', '*a', 'a* b*', '2 *3 * 4', '-x', '']) {
+      expect(parseLines(t)).toEqual([{ depth: 0, runs: t ? [{ text: t, bold: false, italic: false }] : [] }]);
     }
   });
   it('saving never changes the text', () => {
@@ -21,6 +21,17 @@ describe('markdown', () => {
       expect(roundTrip(t)).toBe(t);
     }
     expect(roundTrip('* a')).toBe('- a');
+  });
+  it('nests bullets by their indentation, relative to the one above', () => {
+    expect(markdownToHtml('- a\n  - b\n    - c\n- d')).toBe(
+      '<ul><li>a</li><ul><li>b</li><ul><li>c</li></ul></ul><li>d</li></ul>',
+    );
+    const depths = (t: string) => parseLines(t).map((l) => l.depth);
+    expect(depths('- a\n    - b\n\t- c\n  - d\n - e')).toEqual([1, 2, 2, 2, 1]);
+    expect(depths('  - a\n- b\ntext\n  - c')).toEqual([1, 1, 0, 1]);
+    expect(roundTrip('- a\n  - b\n    - *c*\n  - d\n- e')).toBe('- a\n  - b\n    - *c*\n  - d\n- e');
+    expect(stripInline('- a\n  - **b**')).toBe('- a\n  - b');
+    expect(wordCount('- a\n  - b')).toBe(2);
   });
   it('moves spaces outside the markers', () => {
     const md = inlineToMarkdown([

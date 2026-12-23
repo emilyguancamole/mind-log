@@ -1,4 +1,4 @@
-import { inlineToHtml, linesToMarkdown, markdownToHtml, parseLine, type Line } from '../lib/markdown';
+import { inlineToHtml, linesToMarkdown, markdownToHtml, parseLines, type Line } from '../lib/markdown';
 
 /**
  * The entry body is a contenteditable that shows formatting but reads and writes Markdown text.
@@ -12,16 +12,16 @@ const BLOCK = /^(DIV|P|UL|OL|LI|BLOCKQUOTE|H[1-6])$/;
 export function getMarkdown(root: Node): string {
   const lines: Line[] = [];
   let line: Line | null = null;
-  let bullet = false;
+  let depth = 0; // of the bullet whose first line comes next
   const open = () => {
     if (!line) {
-      line = { bullet, runs: [] };
-      bullet = false;
+      line = { depth, runs: [] };
+      depth = 0;
       lines.push(line);
     }
     return line;
   };
-  const walk = (node: Node, bold: boolean, italic: boolean) => {
+  const walk = (node: Node, bold: boolean, italic: boolean, lists: number) => {
     if (node instanceof Text) {
       node.data.split('\n').forEach((text, i) => {
         if (i) {
@@ -40,16 +40,16 @@ export function getMarkdown(root: Node): string {
     }
     const block = BLOCK.test(tag);
     if (block) line = null;
-    if (tag === 'LI') bullet = true;
+    if (tag === 'LI') depth = Math.max(1, lists); // a copied selection can start inside its <ul>
     // Chrome sometimes folds nested tags into a style when inserting HTML.
     const style = node instanceof HTMLElement ? node.style : null;
     const b = bold || tag === 'B' || tag === 'STRONG' || style?.fontWeight === 'bold';
     const i = italic || tag === 'I' || tag === 'EM' || style?.fontStyle === 'italic';
-    for (const child of node.childNodes) walk(child, b, i);
-    if (tag === 'LI' && bullet) open();
+    for (const child of node.childNodes) walk(child, b, i, lists + (tag === 'UL' || tag === 'OL' ? 1 : 0));
+    if (tag === 'LI' && depth) open();
     if (block) line = null;
   };
-  for (const child of root.childNodes) walk(child, false, false);
+  for (const child of root.childNodes) walk(child, false, false, 0);
   return linesToMarkdown(lines);
 }
 
@@ -130,8 +130,25 @@ export function caretAtStart(el: HTMLElement): boolean {
   return !r.toString() && !getMarkdown(r.cloneContents()).includes('\n');
 }
 
-export function toggleBullet() {
-  document.execCommand('insertUnorderedList');
+const currentBullet = (el: HTMLElement) => {
+  const li = caretBlock(el).closest('li');
+  return li && el.contains(li) ? li : null;
+};
+export const inBullet = (el: HTMLElement) => !!currentBullet(el);
+
+/** Nest the bullet under the one above it. The first bullet of a list has nothing to nest under. */
+export function indentBullet(el: HTMLElement) {
+  if (currentBullet(el)?.previousElementSibling) document.execCommand('indent');
+}
+
+export function isNested(el: HTMLElement): boolean {
+  const outer = currentBullet(el)?.parentElement?.parentElement?.closest('ul, ol');
+  return !!outer && el.contains(outer);
+}
+
+/** One level up; a top-level bullet becomes a plain line. */
+export function outdentBullet(el: HTMLElement) {
+  document.execCommand(isNested(el) ? 'outdent' : 'insertUnorderedList');
 }
 
 /** Select the `length` characters before the caret (all in one text node). */
@@ -139,7 +156,7 @@ function selectBack(node: Text, end: number, length: number) {
   getSelection()?.setBaseAndExtent(node, end - length, node, end);
 }
 
-/** After a keystroke: "- " or "* " at the start of a line becomes a bullet, closing ** or * applies the format. */
+/** After a keystroke: "- " or "* " at the start of a line becomes a bullet (in a bullet: nests it), closing ** or * applies the format. */
 export function formatAsTyped(el: HTMLElement, e: InputEvent) {
   if (e.inputType !== 'insertText' || e.isComposing) return;
   const caret = caretRange(el);
@@ -148,17 +165,19 @@ export function formatAsTyped(el: HTMLElement, e: InputEvent) {
   const at = caret.startOffset;
   const before = node.data.slice(0, at);
 
-  if (/\s$/.test(e.data ?? '') && /^[-*]\s$/.test(before)) {
+  if (/\s$/.test(e.data ?? '') && /^\s*[-*]\s$/.test(before)) {
     const block = caretBlock(el);
-    if (block.closest('li')) return;
     // Inline wrappers (a leftover <span>) don't matter, only whether anything comes before on this line.
     let top: Node = node;
     while (!top.previousSibling && top.parentNode && top.parentNode !== block) top = top.parentNode;
     const prev = top.previousSibling;
     if (prev && prev.nodeName !== 'BR' && !BLOCK.test(prev.nodeName)) return;
-    selectBack(node, at, 2);
+    const nest = inBullet(el);
+    if (nest && !currentBullet(el)?.previousElementSibling) return;
+    selectBack(node, at, at);
     document.execCommand('delete');
-    toggleBullet();
+    if (nest) indentBullet(el);
+    else document.execCommand('insertUnorderedList');
     return;
   }
 
@@ -200,7 +219,7 @@ export function pasteMarkdown(e: ClipboardEvent) {
   e.preventDefault();
   const text = e.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n');
   if (!text) return;
-  const single = text.includes('\n') ? null : parseLine(text);
-  const html = single && !single.bullet ? inlineToHtml(single.runs) : markdownToHtml(text);
+  const lines = parseLines(text);
+  const html = lines.length === 1 && !lines[0].depth ? inlineToHtml(lines[0].runs) : markdownToHtml(text);
   document.execCommand('insertHTML', false, html);
 }

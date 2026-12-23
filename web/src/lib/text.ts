@@ -56,7 +56,7 @@ export function bodyAfterTitle(text: string): string {
 }
 
 export function wordCount(text: string): number {
-  const m = text.replace(/^[-*] /gm, '').match(/\S+/g);
+  const m = text.replace(/^[ \t]*[-*] /gm, '').match(/\S+/g);
   return m ? m.length : 0;
 }
 
