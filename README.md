@@ -74,8 +74,8 @@ npx wrangler secret put SYNC_TOKEN
 Copy the token on your Mac, then paste it on your iPhone; Universal Clipboard carries it across. Each
 installed copy keeps its own storage, so paste the token inside the installed app, not in a Safari tab.
 
-To deploy changes later, run `npm run deploy` again. Installed apps pick up the new version on their next
-launch.
+To deploy changes later, run `npm run deploy` again. Installed apps download the new version on their next
+launch and reload into it by themselves, waiting until no entry, search or settings sheet is open.
 
 ## Develop
 

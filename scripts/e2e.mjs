@@ -1,7 +1,7 @@
 // End-to-end: real Worker + local D1 via `wrangler dev`, two isolated browser profiles = two devices.
 //   npm run build && npm run e2e
 import { spawn, execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { chromium } from './pw.mjs';
 
 const PORT = 8788;
@@ -294,6 +294,46 @@ const t = await phone.page.evaluate(() => {
   return { fcp: Math.round(paint?.startTime ?? -1), list: Math.round(rendered?.startTime ?? -1) };
 });
 console.log(`  ℹ warm launch: timeline rendered at ${t.list} ms, first paint at ${t.fcp} ms (desktop Chromium, from service-worker cache)`);
+
+// 9. A new deploy reloads the app by itself, but never while an entry is open
+console.log('App update');
+const builtSw = readFileSync('dist/sw.js', 'utf8');
+const deploy = async (page, version) => {
+  writeFileSync('dist/sw.js', builtSw.replace(/VERSION = '[^']*'/, `VERSION = '${version}'`));
+  await waitFor(async () => (await (await fetch(`${BASE}/sw.js`)).text()).includes(version));
+  await page.evaluate(() => {
+    window.oldPage = true;
+    navigator.serviceWorker.addEventListener('controllerchange', () => (window.tookOver = true));
+    return navigator.serviceWorker.getRegistration().then((r) => r.update()).then(() => {});
+  });
+};
+const reloaded = (page) => waitFor(() => page.evaluate(() => !window.oldPage), 10_000);
+try {
+  const { page } = phone;
+  await page.click('.fab');
+  await page.keyboard.type('Mid-update');
+  await deploy(page, 'e2e-1');
+  ok(await waitFor(() => page.evaluate(() => window.tookOver), 10_000), 'new service worker takes over');
+  await page.waitForTimeout(1000);
+  await page.keyboard.type(' thought');
+  ok(
+    await page.evaluate(() => window.oldPage && document.querySelector('.title-input').value === 'Mid-update thought'),
+    'an open entry is not interrupted',
+  );
+  // Close and go to the background in the same tick: the entry's write is still in flight.
+  await page.evaluate(() => {
+    document.querySelector('.back-btn').click();
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  ok(await reloaded(page), 'reloads in the background once the entry is closed');
+  await page.waitForSelector('.row-title');
+  ok((await rowTitles(page)).includes('Mid-update thought'), 'the entry survives the reload');
+  await deploy(page, 'e2e-2').catch(() => {}); // the reload can cut the evaluate short
+  ok(await reloaded(page), 'an idle app reloads straight away');
+} finally {
+  writeFileSync('dist/sw.js', builtSw);
+}
 
 await browser.close();
 stop();

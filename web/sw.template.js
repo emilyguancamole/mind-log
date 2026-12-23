@@ -1,6 +1,6 @@
 /* Mind Log service worker — generated at build time (see vite.config.ts). */
 // Cache-first app shell: the app opens from disk even with no signal, and never waits on the network.
-// A new deploy changes this file, which installs a fresh cache; the new version shows on the next launch.
+// A new deploy changes this file, which installs a fresh cache; main.tsx then reloads the page once idle.
 const VERSION = '__VERSION__';
 const ASSETS = __ASSETS__;
 const CACHE = `mindlog-${VERSION}`;
