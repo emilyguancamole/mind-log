@@ -241,7 +241,50 @@ ok(
 );
 await phone.page.click('[role="tab"]:has-text("Journal")');
 
-// 8. Launch speed: time from navigation to first entry row painted (local, warm cache)
+// 8. Day One import: titles lose their "#", and re-importing repairs entries an earlier version left with one
+console.log('Day One import');
+const imported = Date.parse('2024-03-01T14:30:00Z');
+await sync({
+  cursor: 0,
+  changes: [{ id: 'dayone-old', updatedAt: imported, deleted: false, payload: payload('# Old import\n\nEdited since') }],
+});
+const macText = async (title) => {
+  await mac.page.click(`.row-btn:has-text("${title}")`);
+  return `${await mac.page.inputValue('.title-input')}\n${await mac.page.inputValue('.body-input')}`;
+};
+ok(
+  await waitFor(async () => {
+    await poke(phone.page);
+    return (await rowTitles(phone.page)).includes('Old import');
+  }),
+  'entry from an earlier import is on the phone',
+);
+await mac.page.click('[role="tab"]:has-text("Journal")');
+const creationDate = new Date(imported).toISOString();
+await phone.page.click('[aria-label="Settings"]');
+await phone.page.setInputFiles('input[type="file"]', {
+  name: 'Journal.json',
+  mimeType: 'application/json',
+  buffer: Buffer.from(
+    JSON.stringify({
+      entries: [
+        { uuid: 'OLD', creationDate, modifiedDate: creationDate, text: '# Old import\n\nOriginal' },
+        { uuid: 'NEW', creationDate, modifiedDate: creationDate, text: '# New import\n\nWalk' },
+      ],
+    }),
+  ),
+});
+ok(
+  await waitFor(async () => {
+    await poke(mac.page);
+    return (await rowTitles(mac.page)).includes('New import');
+  }),
+  'imported entry syncs to the Mac',
+);
+ok((await macText('New import')) === 'New import\n\nWalk', 'imported title has no "#"');
+ok((await macText('Old import')) === 'Old import\n\nEdited since', 're-import removes the old "#" and keeps edits');
+
+// 9. Launch speed: time from navigation to first entry row painted (local, warm cache)
 await phone.page.reload();
 await phone.page.waitForSelector('.row-title');
 await phone.page.waitForTimeout(300);

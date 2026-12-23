@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDayOneText, ImportError, parseImport, toExport } from '../web/src/lib/importers';
+import { cleanDayOneText, ImportError, parseImport, repairDayOneTitle, toExport } from '../web/src/lib/importers';
 import type { Entry } from '../web/src/types';
 
 describe('Day One import', () => {
@@ -29,6 +29,24 @@ describe('Day One import', () => {
 
   it('cleanDayOneText collapses extra blank lines', () => {
     expect(cleanDayOneText('a\n\n\n\nb')).toBe('a\n\nb');
+  });
+
+  it('drops the heading marker from the title only', () => {
+    expect(cleanDayOneText('# Spring\n\nWalk')).toBe('Spring\n\nWalk');
+    expect(cleanDayOneText('### Spring\n\n## Later\nWalk')).toBe('Spring\n\n## Later\nWalk');
+    expect(cleanDayOneText('#travel day')).toBe('#travel day');
+    expect(cleanDayOneText('\\# 1 fan')).toBe('# 1 fan');
+  });
+
+  it('repairs titles from earlier imports without losing edits', () => {
+    const at = (text: string, extra: Partial<Entry> = {}): Entry => ({
+      id: 'dayone-a', kind: 'journal', text, date: 1, createdAt: 1, updatedAt: 1, deleted: false, dirty: 0, ...extra,
+    });
+    expect(repairDayOneTitle(at('# Spring\nedited here'), at('Spring\nWalk'))).toBe('Spring\nedited here');
+    expect(repairDayOneTitle(at('Spring\nWalk'), at('Spring\nWalk'))).toBeNull();
+    expect(repairDayOneTitle(at('# 1 fan'), at('# 1 fan'))).toBeNull();
+    expect(repairDayOneTitle(at('', { deleted: true }), at('Spring'))).toBeNull();
+    expect(repairDayOneTitle(at('# Mine', { id: 'x' }), at('Mine', { id: 'x' }))).toBeNull();
   });
 });
 

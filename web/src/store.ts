@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals';
 import * as db from './db';
+import { repairDayOneTitle } from './lib/importers';
 import { uuid } from './lib/uuid';
 import { mergeHistory, recordVersion, upsertVersion } from './lib/versions';
 import { dayKey } from './lib/dates';
@@ -212,7 +213,12 @@ export async function importEntries(list: Entry[], { markDirty = true } = {}) {
   const changed: Entry[] = [];
   for (const e of list) {
     const cur = entries.value.get(e.id);
-    if (!cur || e.updatedAt > cur.updatedAt) changed.push({ ...e, dirty: markDirty ? 1 : e.dirty });
+    if (!cur || e.updatedAt > cur.updatedAt) {
+      changed.push({ ...e, dirty: markDirty ? 1 : e.dirty });
+      continue;
+    }
+    const text = repairDayOneTitle(cur, e);
+    if (text !== null) changed.push({ ...cur, text, updatedAt: nextClock(cur.updatedAt), dirty: 1 });
   }
   commit(changed);
   await db.putEntries(changed);

@@ -38,13 +38,30 @@ interface DayOneEntry {
   text?: string;
 }
 
+/** Day One stores a title as a Markdown heading ("# Title"). Here the first line simply is the title. */
+export function stripTitleHeading(text: string): string {
+  return text.replace(/^\s*#{1,6}[ \t]+/, '');
+}
+
 /** Day One escapes Markdown punctuation ("Hello\.") and embeds photos as dayone-moment:// links. */
 export function cleanDayOneText(text: string): string {
-  return text
+  // The heading goes first: an escaped "\#" is a literal # the user typed, and must stay.
+  return stripTitleHeading(text)
     .replace(/!\[[^\]]*\]\(dayone-moment:\/\/[^)]*\)/g, '[photo]')
     .replace(/\\([\\`*_{}[\]()#+\-.!>|~])/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
+}
+
+/**
+ * Earlier imports left the "#" on Day One titles. Importing the same file again removes it from the entry
+ * already here, keeping any edits made since. Returns the fixed text, or null if there is nothing to fix.
+ */
+export function repairDayOneTitle(current: Entry, imported: Entry): string | null {
+  if (current.deleted || !current.id.startsWith('dayone-')) return null;
+  if (stripTitleHeading(imported.text) !== imported.text) return null; // a literal "#" in the original
+  const fixed = stripTitleHeading(current.text);
+  return fixed === current.text ? null : fixed;
 }
 
 export class ImportError extends Error {}
