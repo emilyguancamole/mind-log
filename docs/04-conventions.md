@@ -40,6 +40,9 @@ Code is layered. A file may import from layers above it in this table, never bel
 - Whole-entry last-writer-wins is the conflict rule. A feature that needs something finer must say so in
   `02-architecture.md`.
 - Export and import (`lib/importers.ts`) must round-trip every field you add.
+- A setting that must be the same on every device (like the Topics lists) is a **settings record**: an
+  entry with `kind: 'config'` and JSON text, read through a computed in `store.ts`. Settings for one
+  device only (theme, sync token) stay in `settings.ts`. Any code that walks all entries must skip `config`.
 
 ## UI
 

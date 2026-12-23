@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanDayOneText, ImportError, parseImport, repairDayOneTitle, toExport } from '../web/src/lib/importers';
+import { cleanDayOneText, ImportError, parseImport, parseImportTopics, repairDayOneTitle, toExport } from '../web/src/lib/importers';
 import type { Entry } from '../web/src/types';
 
 describe('Day One import', () => {
@@ -78,4 +78,14 @@ describe('Mind Log export round trip', () => {
 it('rejects junk', () => {
   expect(() => parseImport('not json')).toThrow(ImportError);
   expect(() => parseImport('{"foo":1}')).toThrow(ImportError);
+});
+
+it('round-trips custom topics and excluded words, and leaves them out when there are none', () => {
+  const topics = { excluded: ['really'], custom: ['half marathon'] };
+  const json = JSON.stringify(toExport([], 0, topics));
+  expect(parseImportTopics(json)).toEqual(topics);
+  expect(parseImport(json)).toEqual([]);
+  expect('topics' in toExport([], 0)).toBe(false);
+  expect(parseImportTopics(JSON.stringify(toExport([], 0)))).toEqual({ excluded: [], custom: [] });
+  expect(parseImportTopics('{"entries":[],"topics":{"custom":["x"]}}')).toEqual({ excluded: [], custom: [] }); // not ours
 });

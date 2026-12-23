@@ -16,12 +16,13 @@ import {
   type Topic,
   type TopicMap,
 } from '../lib/topics';
+import { withoutTerm, withTerm, type TopicList } from '../lib/topic-prefs';
 import { settings, updateSettings } from '../settings';
-import { entries, section, selectedId } from '../store';
-import type { Entry } from '../types';
+import { entries, loaded, section, selectedId, setTopicPrefs, topicPrefs } from '../store';
+import type { Entry, TopicPrefs } from '../types';
 import { openEntry } from './actions';
-import { IconBack, IconClose } from './icons';
-import { closeTopics, selectedTopic, topicsOpen } from './TopicsPane';
+import { IconBack, IconClose, IconList } from './icons';
+import { closeTopics, manageTopicsOpen, selectedTopic, topicsOpen } from './TopicsPane';
 import { sectionLabel, wide } from './util';
 
 type Mode = 'map' | 'time';
@@ -35,11 +36,11 @@ const entryTime = (e: Entry) => (e.kind === 'idea' ? e.updatedAt : e.date);
 const SLICE_MS = 8;
 
 /** Reads the journal in short slices so a long one never freezes the screen. */
-async function analyse(all: ReadonlyMap<string, Entry>, maxTopics: number, hidden: readonly string[], live: () => boolean) {
+async function analyse(all: ReadonlyMap<string, Entry>, maxTopics: number, prefs: TopicPrefs, live: () => boolean) {
   const docs = [];
   let sliceStart = performance.now();
   for (const e of all.values()) {
-    if (e.deleted) continue;
+    if (e.deleted || e.kind === 'config') continue;
     let words = wordsOf.get(e);
     if (!words) {
       wordsOf.set(e, (words = readWords(e.text)));
@@ -51,13 +52,13 @@ async function analyse(all: ReadonlyMap<string, Entry>, maxTopics: number, hidde
     }
     docs.push({ id: e.id, text: e.text, time: entryTime(e), words });
   }
-  return buildTopicMap(docs, { maxTopics, hidden: new Set(hidden) });
+  return buildTopicMap(docs, { maxTopics, excluded: prefs.excluded, custom: prefs.custom });
 }
 
 interface Analysis {
   of: ReadonlyMap<string, Entry>;
   maxTopics: number;
-  hidden: readonly string[];
+  prefs: TopicPrefs;
   map: TopicMap;
 }
 let lastAnalysis: Analysis | null = null;
@@ -66,20 +67,20 @@ function useTopicMap(maxTopics: number): TopicMap | null {
   // While an entry is open on top of this screen, keep what we have: no re-reading on every keystroke.
   const visible = topicsOpen.value && !selectedId.value;
   const all = visible ? entries.value : entries.peek();
-  const hidden = settings.value.hiddenTopics;
-  const fresh = (a: Analysis | null) => !!a && a.of === all && a.maxTopics === maxTopics && a.hidden === hidden;
+  const prefs = visible ? topicPrefs.value : topicPrefs.peek();
+  const fresh = (a: Analysis | null) => !!a && a.of === all && a.maxTopics === maxTopics && a.prefs === prefs;
   const result = useSignal<Analysis | null>(lastAnalysis);
   useEffect(() => {
     if (!visible || fresh(result.value)) return;
     let live = true;
-    void analyse(all, maxTopics, hidden, () => live).then((map) => {
+    void analyse(all, maxTopics, prefs, () => live).then((map) => {
       if (!live || !map) return;
-      result.value = lastAnalysis = { of: all, maxTopics, hidden, map };
+      result.value = lastAnalysis = { of: all, maxTopics, prefs, map };
     });
     return () => {
       live = false;
     };
-  }, [visible, all, maxTopics, hidden]);
+  }, [visible, all, maxTopics, prefs]);
   return result.value?.map ?? null;
 }
 
@@ -90,16 +91,26 @@ export function TopicsView() {
   const map = useTopicMap(isWide ? 36 : 22);
   const index = map && selectedTopic.value ? map.topics.findIndex((t) => t.key === selectedTopic.value) : -1;
   const topic = map && index >= 0 ? map.topics[index] : null;
-  const hidden = settings.value.hiddenTopics;
+  const prefs = topicPrefs.value;
   const select = (key: string | null) => (selectedTopic.value = key);
+
+  // Topics hidden before exclusions synced were kept per device: move them into the shared list, once.
+  const legacy = settings.value.hiddenTopics;
+  useEffect(() => {
+    if (!loaded.value || !legacy?.length) return;
+    setTopicPrefs(legacy.reduce((p, term) => withTerm(p, 'excluded', term), topicPrefs.peek()));
+    updateSettings({ hiddenTopics: undefined });
+  }, [loaded.value, legacy]);
 
   const detail = map && topic && (
     <TopicDetail
       map={map}
       index={index}
       onSelect={select}
-      onHide={() => {
-        updateSettings({ hiddenTopics: [...hidden, topic.key] });
+      onExclude={() => {
+        // A custom topic stops being one; anything else goes on the excluded list.
+        const kept = topic.custom ? withoutTerm(prefs, 'custom', topic.custom) : prefs;
+        setTopicPrefs(withTerm(kept, 'excluded', topic.label));
         select(null);
       }}
     />
@@ -122,6 +133,9 @@ export function TopicsView() {
             </button>
           ))}
         </div>
+        <button class="icon-btn" aria-label="Manage topics" title="Custom topics and excluded words" onClick={() => (manageTopicsOpen.value = true)}>
+          <IconList />
+        </button>
         {isWide && (
           <button class="icon-btn" aria-label="Close topics" onClick={closeTopics}>
             <IconClose />
@@ -148,7 +162,10 @@ export function TopicsView() {
             </p>
           ) : !map.topics.length ? (
             <p class="topics-note">
-              {map.docs < 3 ? 'Topics appear once you have a few entries.' : 'No topic comes up more than once yet. Keep writing and they will appear here.'}
+              {map.docs < 3 ? 'Topics appear once you have a few entries.' : 'No topic comes up more than once yet. Keep writing and they will appear here.'}{' '}
+              <button class="link-btn" onClick={() => (manageTopicsOpen.value = true)}>
+                Add your own
+              </button>
             </p>
           ) : (
             <Measured class={'topics-canvas is-' + mode.value}>
@@ -161,11 +178,11 @@ export function TopicsView() {
               }
             </Measured>
           )}
-          {hidden.length > 0 && !topic && (
-            <p class="topics-hidden">
-              {hidden.length} hidden {hidden.length === 1 ? 'topic' : 'topics'} ·{' '}
-              <button class="link-btn" onClick={() => updateSettings({ hiddenTopics: [] })}>
-                Show
+          {map && !topic && prefs.custom.length + prefs.excluded.length > 0 && (
+            <p class="topics-foot">
+              {[prefs.custom.length && `${prefs.custom.length} custom`, prefs.excluded.length && `${prefs.excluded.length} excluded`].filter(Boolean).join(' · ')} ·{' '}
+              <button class="link-btn" onClick={() => (manageTopicsOpen.value = true)}>
+                Manage
               </button>
             </p>
           )}
@@ -173,6 +190,7 @@ export function TopicsView() {
 
         {isWide ? <aside class="topics-side">{detail || <HowToRead />}</aside> : detail && <div class="topics-sheet">{detail}</div>}
       </div>
+      {manageTopicsOpen.value && <ManageTopics map={map} />}
     </>
   );
 }
@@ -237,7 +255,13 @@ function HowToRead() {
       <p>Each circle is a word or name that keeps coming up. Bigger means more entries.</p>
       <p>A line joins two topics that often appear in the same entry.</p>
       <p>Colour shows when: pale for early in your journal, strong for recent.</p>
-      <p>Select a topic to see its entries.</p>
+      <p>Select a topic to see its entries, or to remove it from the map.</p>
+      <p>
+        An outlined circle is a topic you added.{' '}
+        <button class="link-btn" onClick={() => (manageTopicsOpen.value = true)}>
+          Manage topics
+        </button>
+      </p>
     </div>
   );
 }
@@ -335,7 +359,7 @@ function TopicGraph({
       </g>
       {topics.map((t, i) => {
         const r = nodeRadius(t.count, max);
-        const cls = 'topic-node' + (i === selected ? ' is-selected' : '') + (focus >= 0 && !near.has(i) ? ' is-dim' : '');
+        const cls = 'topic-node' + (i === selected ? ' is-selected' : '') + (focus >= 0 && !near.has(i) ? ' is-dim' : '') + (t.custom ? ' is-custom' : '');
         const pick = () => onSelect(i === selected ? null : t.key);
         return (
           <g
@@ -345,7 +369,7 @@ function TopicGraph({
             role="button"
             tabIndex={0}
             aria-pressed={i === selected}
-            aria-label={`${t.label}, ${plural(t.count, 'entry', 'entries')}, ${monthSpan(t.times[0], t.times[t.times.length - 1])}`}
+            aria-label={`${t.label}, ${t.custom ? 'custom topic, ' : ''}${plural(t.count, 'entry', 'entries')}, ${monthSpan(t.times[0], t.times[t.times.length - 1])}`}
             onClick={pick}
             onKeyDown={(e) => {
               if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -441,7 +465,7 @@ function AxisLabel({ bin, first }: { bin: TimeBin; first: boolean }) {
 
 // ---- one topic ----
 
-function TopicDetail({ map, index, onSelect, onHide }: { map: TopicMap; index: number; onSelect: (key: string | null) => void; onHide: () => void }) {
+function TopicDetail({ map, index, onSelect, onExclude }: { map: TopicMap; index: number; onSelect: (key: string | null) => void; onExclude: () => void }) {
   const topic = map.topics[index];
   const limit = useSignal(8);
   useEffect(() => {
@@ -458,6 +482,7 @@ function TopicDetail({ map, index, onSelect, onHide }: { map: TopicMap; index: n
         <div>
           <h3>{topic.label}</h3>
           <p>
+            {topic.custom && 'Custom · '}
             {plural(topic.count, 'entry', 'entries')} · {monthSpan(topic.times[0], topic.times[topic.times.length - 1])}
           </p>
         </div>
@@ -494,10 +519,115 @@ function TopicDetail({ map, index, onSelect, onHide }: { map: TopicMap; index: n
           Show all {list.length}
         </button>
       )}
-      <button class="link-btn topic-hide" onClick={onHide}>
-        Hide this topic
+      <button class="link-btn topic-hide" onClick={onExclude}>
+        Remove from topics
       </button>
     </div>
+  );
+}
+
+// ---- custom topics and excluded words ----
+
+function ManageTopics({ map }: { map: TopicMap | null }) {
+  const prefs = topicPrefs.value;
+  const close = () => (manageTopicsOpen.value = false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  // Before paint, so the sheet never takes focus back from a field the user has already tapped.
+  useLayoutEffect(() => sheetRef.current?.focus(), []);
+  const found = (term: string) => map?.topics.find((t) => t.custom === term)?.count ?? 0;
+
+  return (
+    <div class="sheet-backdrop" onClick={(e) => e.target === e.currentTarget && close()}>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Manage topics" tabIndex={-1} ref={sheetRef}>
+        <header class="sheet-bar">
+          <h2>Manage topics</h2>
+          <button class="icon-btn" aria-label="Close" onClick={close}>
+            <IconClose />
+          </button>
+        </header>
+        <div class="sheet-scroll">
+          <TermList
+            list="custom"
+            title="Custom topics"
+            hint="Always on the map, however rarely they come up. Add a word, a name or a phrase."
+            placeholder="Add a topic"
+            terms={prefs.custom}
+            count={map ? found : undefined}
+          />
+          <TermList
+            list="excluded"
+            title="Excluded words"
+            hint="Never shown as topics. Take one off the list to let it back in."
+            placeholder="Exclude a word"
+            terms={prefs.excluded}
+          />
+          <p class="hint terms-note">Both lists sync to your other devices.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TermList({
+  list,
+  title,
+  hint,
+  placeholder,
+  terms,
+  count,
+}: {
+  list: TopicList;
+  title: string;
+  hint: string;
+  placeholder: string;
+  terms: readonly string[];
+  /** Entries that mention a term; omit to show no counts. */
+  count?: (term: string) => number;
+}) {
+  const draft = useSignal('');
+  const add = (e: Event) => {
+    e.preventDefault();
+    setTopicPrefs(withTerm(topicPrefs.peek(), list, draft.value));
+    draft.value = '';
+  };
+  return (
+    <section class="group">
+      <h3>{title}</h3>
+      <p class="hint">{hint}</p>
+      <form class="term-add" onSubmit={add}>
+        <input
+          type="text"
+          value={draft.value}
+          onInput={(e) => (draft.value = e.currentTarget.value)}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          maxLength={40}
+          autocapitalize="off"
+          autocomplete="off"
+          enterkeyhint="done"
+        />
+        <button class="pill-btn" type="submit" disabled={!draft.value.trim()}>
+          Add
+        </button>
+      </form>
+      {terms.length > 0 && (
+        <ul class="terms" aria-label={title}>
+          {terms.map((term) => (
+            <li key={term} class="term">
+              <span class="term-text">{term}</span>
+              {count && (
+                <span class="term-count" title={count(term) ? undefined : 'No entry mentions this yet'}>
+                  {count(term)}
+                </span>
+              )}
+              <button aria-label={`Remove ${term}`} onClick={() => setTopicPrefs(withoutTerm(topicPrefs.peek(), list, term))}>
+                <IconClose />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

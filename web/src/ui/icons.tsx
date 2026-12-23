@@ -100,6 +100,12 @@ export const IconMove = (p: P) => (
     <path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5" />
   </Svg>
 );
+export const IconList = (p: P) => (
+  <Svg {...p}>
+    <path d="M9.5 6.5H20M9.5 12H20M9.5 17.5H20" />
+    <path d="M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" stroke-width="2.6" />
+  </Svg>
+);
 export const IconTopics = (p: P) => (
   <Svg {...p}>
     <path d="M8.2 8.3 15 6.4M7.6 10.4l2.9 6M16.6 8.6l-3.9 7.7" />

@@ -9,6 +9,7 @@ web/                     the app (Preact + TypeScript, built by Vite)
   src/sync-merge.ts      pure merge logic (unit tested)
   src/lib/versions.ts    per-day version history rules for ideas (unit tested)
   src/lib/topics.ts      topic extraction and links for the Topics screen (unit tested)
+  src/lib/topic-prefs.ts custom topics and excluded words: the two lists and their rules (unit tested)
   src/lib/graph-layout.ts  places the topic map's nodes (unit tested)
   src/ui/                components: ListPane, Editor, History, Settings, Confirm, TopicsPane
   src/ui/TopicsView.tsx  the Topics screen itself, loaded on first open
@@ -81,6 +82,24 @@ about. It is derived from the entries every time; nothing about it is stored or 
 5. Two topics are **linked** when at least 2 entries mention both. Strength is
    `shared / √(entries A × entries B)`. Each topic keeps its 3 strongest links so the map stays readable.
 
+**Your own say** (`lib/topic-prefs.ts`, pure). Two lists shape the map, both edited in **Manage topics**:
+
+- **Excluded words** never become topics. "Remove from topics" on a topic adds it here. A word matches
+  however it is typed ("Running" excludes the topic "run").
+- **Custom topics** are always on the map if any entry mentions them, even once, and take their places
+  before the ranking fills the rest. A single word matches like any other topic, inflections included. A
+  phrase, or a word the reader normally skips ("morning"), is searched for in the text as typed (whole
+  words, any case, plural or possessive allowed). Custom topics are drawn with an outline.
+- A term is on one list at a time; if both are somehow set, excluding wins. Each list holds up to 200 terms.
+
+The lists are stored as one **settings record**: an entry with `kind: 'config'`, id `config-topics`, whose
+text is the JSON `{excluded, custom}`. It uses the same storage and sync as entries, so both lists reach
+every device with no server change, and it is filtered out of every list, search, export of entries and
+the topic analysis itself. Its sync payload is `{kind: 'config', config}` with no `text` or `date`, which
+app versions from before this feature reject, so an old client skips it instead of showing it as an entry.
+Conflicts are last-writer-wins on the whole record: two devices editing the lists while both are offline
+keep the later edit. JSON export includes the lists (`topics`), and import adds them to what is here.
+
 **When** comes from the entry dates (ideas: last edit). On the map a topic is coloured by its median
 mention; "Over time" and each topic's detail show the full spread by month, quarter or year.
 
@@ -90,7 +109,7 @@ still overlaps. It is deterministic, so the map only changes when the journal do
 
 **Cost.** None of this is on the launch path:
 
-- `ui/TopicsView.tsx` and both lib files are a separate chunk (about 9 KB gzipped), fetched the first time
+- `ui/TopicsView.tsx` and both lib files are a separate chunk (about 10 KB gzipped), fetched the first time
   Topics is opened and precached by the service worker so it works offline.
 - Reading an entry into words is cached per entry object. Entries are immutable, so only new or edited
   entries are re-read. The first read runs in 8 ms slices so a long journal never freezes the screen.
@@ -99,8 +118,8 @@ still overlaps. It is deterministic, so the map only changes when the journal do
   3,000 entries take about 180 ms and 200 ms.
 
 **Limits.** This is word statistics, not understanding: "run" and "jog" are different topics, and a word
-with two meanings is one topic. Noise words can be hidden per device (**Hide this topic**, stored in
-settings). If that is not enough, the next step is sentence embeddings; see the README roadmap.
+with two meanings is one topic. Excluded words and custom topics (above) are the manual correction. If
+that is not enough, the next step is sentence embeddings; see the README roadmap.
 
 ## Launch path (the "open the app" moment)
 

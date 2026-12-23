@@ -31,7 +31,8 @@
 | **History** | Bottom sheet: Current, then one row per earlier day. Tap a day to read it; **Restore this version** | Centred sheet |
 | **Topics** (map) | Opened from the header icon; slides in like an entry. Circles are topics: size = entries, lines = written about together, colour = when (pale earlier, strong recent). | Fills the right pane; the list stays |
 | **Topics** (over time) | One row per topic, one column per month/quarter/year, dot size = entries. Most recently active first. | Same |
-| **Topic** | Sheet over the lower half; the map slides up so the topic stays visible. Activity bars, "Often written about with" chips, the entries (tap to open; Back returns here), Hide this topic. | Panel at the right of the map |
+| **Topic** | Sheet over the lower half; the map slides up so the topic stays visible. Activity bars, "Often written about with" chips, the entries (tap to open; Back returns here), Remove from topics. | Panel at the right of the map |
+| **Manage topics** | Sheet from the list icon in the Topics bar (or the "2 custom · 3 excluded · Manage" line under the map). Two groups: Custom topics and Excluded words. Each has a field to add a term and the terms as pills with ×; custom topics show how many entries mention them. | Same sheet, centred |
 | **Entry** | Slides in from the right. Back · word count · ⋯ · Done. Kicker weekday, tappable date (opens the native picker), bold serif title, serif body. | Right pane, centred 680 px writing column |
 | **Search** | Bottom pill expands; results grouped by month with highlighted matches and a snippet around the hit; **Cancel** replaces + | Sidebar search field (`/` to focus) |
 | **Settings** | Bottom sheet: Appearance (theme, colour, serif/sans), Sync (token, server, status), Your data (import/export, erase) | Centred sheet |
@@ -65,6 +66,11 @@
 
 <img src="screenshots/mac-topics-light.png" width="720" alt="Topics on Mac, one topic selected">
 <img src="screenshots/mac-topics-time-light.png" width="720" alt="Topics over time on Mac">
+<p>
+  <img src="screenshots/phone-topics-manage-light.png" width="200" alt="Manage topics on iPhone">
+</p>
+<img src="screenshots/mac-topics-manage-light.png" width="720" alt="Manage topics on Mac">
+<img src="screenshots/mac-topics-custom-dark.png" width="720" alt="A custom topic selected, dark">
 
 ### Key interactions
 
@@ -78,6 +84,8 @@
 | Tap **+** on the Ideas tab | New idea instead of a journal entry; same one-tap-to-typing behaviour. |
 | ⋯ → Move to Ideas / Journal | Converts an entry in place; an idea's history is kept. |
 | Tap a topic | Its links and neighbours stay lit, the rest fades; details open. Tap it again, or the empty map, to clear. |
+| Remove from topics | The topic leaves the map and goes on the Excluded words list. Undo it in Manage topics. |
+| Add a custom topic | Type a word, name or phrase in Manage topics and press Return. It appears on the map, outlined, straight away. |
 | Tap an entry in a topic | Opens it in the editor; **Back** (labelled Topics) returns to the same topic. |
 | Leave an empty entry | It's discarded. Nothing to cancel. |
 | Tap the date | Native date & time picker; the entry moves in the timeline. |
@@ -199,6 +207,10 @@ search + **+** in thumb reach. What didn't:
   belong together, so colour is free to answer "when". One hue only: a rainbow would suggest categories.
 - **A calm map.** The layout is computed once and drawn still (no bouncing physics), labels never
   overlap, and each topic keeps only its three strongest links.
+- **Curating the map.** "Hide this topic" was per device and had no list, so a hidden word could only be
+  brought back all at once. It became "Remove from topics" plus one **Manage topics** sheet that shows
+  both lists (custom and excluded) and syncs them. Custom topics get an outline instead of a second
+  colour, because colour already means "when".
 - **First layout pass** pushed topics against the edges of the pane; the pull to the middle is now shaped
   to the screen so the map fills it without touching the sides.
 

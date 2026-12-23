@@ -9,6 +9,8 @@ import { closeEditor } from './actions';
 export const topicsOpen = signal(false);
 /** Key of the topic whose details are showing. */
 export const selectedTopic = signal<string | null>(null);
+/** The sheet listing custom topics and excluded words. */
+export const manageTopicsOpen = signal(false);
 
 /** Stays true through the slide-out, so the pane does not go blank while it leaves. */
 const mounted = signal(false);
@@ -33,6 +35,7 @@ export function openTopics() {
 export function closeTopics() {
   topicsOpen.value = false;
   selectedTopic.value = null;
+  manageTopicsOpen.value = false;
   setTimeout(() => {
     if (!topicsOpen.value) mounted.value = false;
   }, SLIDE_MS);

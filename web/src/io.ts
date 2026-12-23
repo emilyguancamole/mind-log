@@ -1,6 +1,7 @@
 import { fullDate, timeOfDay } from './lib/dates';
-import { parseImport, toExport, toMarkdown } from './lib/importers';
-import { ideas, importEntries, timeline } from './store';
+import { parseImport, parseImportTopics, toExport, toMarkdown } from './lib/importers';
+import { mergeTopicPrefs } from './lib/topic-prefs';
+import { ideas, importEntries, setTopicPrefs, timeline, topicPrefs } from './store';
 
 /** On iOS the share sheet is the natural way to save a file ("Save to Files", AirDrop…). */
 async function shareOrDownload(filename: string, type: string, content: string) {
@@ -27,7 +28,7 @@ async function shareOrDownload(filename: string, type: string, content: string) 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
 export function exportJson() {
-  const data = toExport([...timeline.value, ...ideas.value]);
+  const data = toExport([...timeline.value, ...ideas.value], Date.now(), topicPrefs.value);
   return shareOrDownload(`mind-log-${stamp()}.json`, 'application/json', JSON.stringify(data, null, 2));
 }
 
@@ -39,6 +40,8 @@ export function exportMarkdown() {
 }
 
 export async function importFile(file: File): Promise<number> {
-  const list = parseImport(await file.text());
+  const text = await file.text();
+  const list = parseImport(text);
+  setTopicPrefs(mergeTopicPrefs(topicPrefs.value, parseImportTopics(text)));
   return importEntries(list);
 }

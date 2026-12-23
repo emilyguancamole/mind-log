@@ -10,10 +10,20 @@ export interface Version {
   savedAt: number;
 }
 
-/** One journal entry or idea. Stored locally in IndexedDB and synced as an opaque payload. */
+/** Which words the Topics screen leaves out, and which topics it always shows. */
+export interface TopicPrefs {
+  excluded: string[];
+  custom: string[];
+}
+
+/**
+ * One journal entry or idea. Stored locally in IndexedDB and synced as an opaque payload.
+ * `kind: 'config'` is not an entry: it is a small settings record (its `text` is JSON) that rides the same
+ * storage and sync so it reaches every device. It never appears in a list.
+ */
 export interface Entry {
   id: string;
-  kind: EntryKind;
+  kind: EntryKind | 'config';
   /** Full text. The first line is treated as the title (Apple Notes style). */
   text: string;
   /** The moment the entry is "for" — defaults to when it was created, user-editable (Day One style). */
@@ -34,7 +44,7 @@ export interface WireEntry {
   id: string;
   updatedAt: number;
   deleted: boolean;
-  /** JSON of {text, date, createdAt, kind?, history?} today; can become ciphertext later (E2E encryption) without server changes. */
+  /** JSON of {text, date, createdAt, kind?, history?} (or {kind: 'config', config}) today; can become ciphertext later (E2E encryption) without server changes. */
   payload: string;
 }
 
@@ -60,6 +70,6 @@ export interface Settings {
   /** Empty = same origin as the app (the normal Cloudflare deployment). */
   syncUrl: string;
   syncToken: string;
-  /** Topic keys hidden from the Topics view on this device. */
-  hiddenTopics: string[];
+  /** Legacy: topics hidden on this device before exclusions synced. Moved into TopicPrefs on first use. */
+  hiddenTopics?: string[];
 }

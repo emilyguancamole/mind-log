@@ -14,7 +14,8 @@ your devices, and runs on Cloudflare's free tier, so there's no subscription.
 - **Ideas tab** for notes that aren't tied to a date. Each idea keeps one version per day you change it,
   so you can read or restore how it looked earlier.
 - **Topics**: a map of what you write about, how those subjects connect, and when. Worked out on your
-  device from the words you use; nothing is sent anywhere.
+  device from the words you use; nothing is sent anywhere. Remove words you don't care about, add your
+  own topics, and manage both lists in one place.
 - **Works offline** and opens from disk. Every device keeps a full local copy.
 - **Syncs** iPhone ⇄ Mac through your own free Cloudflare Worker: on open, after edits, and every 20 s
   while open.

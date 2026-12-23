@@ -1,4 +1,5 @@
-import type { Entry } from '../types';
+import type { Entry, TopicPrefs } from '../types';
+import { NO_TOPIC_PREFS, parseTopicPrefs } from './topic-prefs';
 import { uuid } from './uuid';
 import { sanitizeHistory } from './versions';
 
@@ -9,9 +10,11 @@ export interface MindLogExport {
   version: 1;
   exportedAt: string;
   entries: Array<Pick<Entry, 'id' | 'kind' | 'text' | 'date' | 'createdAt' | 'updatedAt' | 'history'>>;
+  /** Custom topics and excluded words, when there are any. */
+  topics?: TopicPrefs;
 }
 
-export function toExport(list: Entry[], now = Date.now()): MindLogExport {
+export function toExport(list: Entry[], now = Date.now(), topics: TopicPrefs = NO_TOPIC_PREFS): MindLogExport {
   return {
     app: 'mind-log',
     version: 1,
@@ -20,6 +23,7 @@ export function toExport(list: Entry[], now = Date.now()): MindLogExport {
       .filter((e) => !e.deleted)
       .sort((a, b) => a.date - b.date)
       .map(({ id, kind, text, date, createdAt, updatedAt, history }) => ({ id, kind, text, date, createdAt, updatedAt, history })),
+    ...(topics.custom.length || topics.excluded.length ? { topics } : {}),
   };
 }
 
@@ -65,6 +69,16 @@ export function repairDayOneTitle(current: Entry, imported: Entry): string | nul
 }
 
 export class ImportError extends Error {}
+
+/** Custom topics and excluded words saved in a Mind Log export; empty for anything else. */
+export function parseImportTopics(json: string): TopicPrefs {
+  try {
+    const obj = JSON.parse(json) as { app?: string; topics?: unknown } | null;
+    return obj?.app === 'mind-log' && obj.topics ? parseTopicPrefs(JSON.stringify(obj.topics)) : NO_TOPIC_PREFS;
+  } catch {
+    return NO_TOPIC_PREFS;
+  }
+}
 
 /** Accepts a Mind Log export or a Day One "Journal.json" (from Day One's JSON export zip). */
 export function parseImport(json: string, now = Date.now()): Entry[] {

@@ -12,7 +12,20 @@ interface Payload {
   history?: readonly Version[];
 }
 
+/**
+ * A settings record. It deliberately has no `text` or `date`: app versions from before settings synced
+ * reject such a payload, so they skip the record instead of showing it as a journal entry.
+ */
+interface ConfigPayload {
+  kind: 'config';
+  config: string;
+}
+
 export function toWire(e: Entry): WireEntry {
+  if (e.kind === 'config') {
+    const config: ConfigPayload = { kind: 'config', config: e.text };
+    return { id: e.id, updatedAt: e.updatedAt, deleted: e.deleted, payload: e.deleted ? '' : JSON.stringify(config) };
+  }
   const body: Payload = { text: e.text, date: e.date, createdAt: e.createdAt };
   if (e.kind === 'idea') body.kind = 'idea';
   if (e.history?.length) body.history = e.history;
@@ -25,7 +38,11 @@ export function fromWire(w: WireEntry): Entry | null {
     return { id: w.id, kind: 'journal', text: '', date: w.updatedAt, createdAt: w.updatedAt, updatedAt: w.updatedAt, deleted: true, dirty: 0 };
   }
   try {
-    const p = JSON.parse(w.payload) as Payload;
+    const p = JSON.parse(w.payload) as Payload | ConfigPayload;
+    if (p.kind === 'config') {
+      if (typeof p.config !== 'string') return null;
+      return { id: w.id, kind: 'config', text: p.config, date: w.updatedAt, createdAt: w.updatedAt, updatedAt: w.updatedAt, deleted: false, dirty: 0 };
+    }
     if (typeof p.text !== 'string' || typeof p.date !== 'number') return null;
     return {
       id: w.id,

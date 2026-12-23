@@ -59,8 +59,40 @@ describe('buildTopicMap', () => {
   });
 
   it('leaves out hidden topics and respects maxTopics', () => {
-    expect(buildTopicMap(journal, { hidden: new Set(['river']) }).topics.some((t) => t.key === 'river')).toBe(false);
+    expect(buildTopicMap(journal, { excluded: ['river'] }).topics.some((t) => t.key === 'river')).toBe(false);
     expect(buildTopicMap(journal, { maxTopics: 2 }).topics).toHaveLength(2);
+  });
+
+  it('excludes a word however it is typed, inflections included', () => {
+    const excluded = (term: string) => buildTopicMap(journal, { excluded: [term] }).topics.map((t) => t.key);
+    expect(excluded('Running')).not.toContain('run');
+    expect(excluded('PRIYA')).not.toContain('priya');
+    expect(excluded('river')).toContain('run');
+  });
+
+  it('always shows a custom topic, even one mentioned once', () => {
+    const map2 = buildTopicMap(journal, { custom: ['knee'], maxTopics: 3 });
+    const knee = map2.topics.find((t) => t.key === 'knee');
+    expect(knee).toMatchObject({ count: 1, custom: 'knee', entryIds: ['e0'] });
+    expect(map2.topics).toHaveLength(3);
+    expect(map.topics.every((t) => !t.custom)).toBe(true);
+  });
+
+  it('matches a custom single word with its inflections, and marks an existing topic as custom', () => {
+    const run = buildTopicMap(journal, { custom: ['Running'] }).topics.find((t) => t.key === 'run');
+    expect(run).toMatchObject({ count: 3, custom: 'Running', label: 'run' });
+  });
+
+  it('finds custom phrases and skipped words in the text as typed', () => {
+    const map2 = buildTopicMap(journal, { custom: ['River Path', 'day', 'unicorn'] });
+    const topic2 = (key: string) => map2.topics.find((t) => t.key === key);
+    expect(topic2('river path')).toMatchObject({ label: 'River Path', count: 1, custom: 'River Path', entryIds: ['e5'] });
+    expect(topic2('day')?.count).toBe(1); // "Rest day": a filler word, unless you ask for it
+    expect(topic2('unicorn')).toBeUndefined(); // never written about, so nothing to show
+  });
+
+  it('lets an exclusion win over a custom topic', () => {
+    expect(buildTopicMap(journal, { custom: ['knee'], excluded: ['knee'] }).topics.some((t) => t.key === 'knee')).toBe(false);
   });
 
   it('is deterministic and does not depend on input order', () => {

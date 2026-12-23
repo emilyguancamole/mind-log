@@ -2,9 +2,10 @@ import { computed, signal } from '@preact/signals';
 import * as db from './db';
 import { repairDayOneTitle } from './lib/importers';
 import { uuid } from './lib/uuid';
+import { parseTopicPrefs } from './lib/topic-prefs';
 import { mergeHistory, recordVersion, upsertVersion } from './lib/versions';
 import { dayKey } from './lib/dates';
-import type { Entry, EntryKind } from './types';
+import type { Entry, EntryKind, TopicPrefs } from './types';
 
 /** All entries by id, including tombstones. Replaced (never mutated) on every change. */
 export const entries = signal<ReadonlyMap<string, Entry>>(new Map());
@@ -53,6 +54,16 @@ export const ideas = computed(() => {
   const list: Entry[] = [];
   for (const e of entries.value.values()) if (!e.deleted && e.kind === 'idea') list.push(e);
   return list.sort((a, b) => b.updatedAt - a.updatedAt);
+});
+
+/** Topic preferences live in one settings record, so they sync like an entry. */
+const TOPIC_PREFS_ID = 'config-topics';
+let parsedPrefs: { from: Entry | undefined; prefs: TopicPrefs } | undefined;
+/** Words left out of Topics and topics always shown. The same object until the record changes. */
+export const topicPrefs = computed<TopicPrefs>(() => {
+  const record = entries.value.get(TOPIC_PREFS_ID);
+  if (!parsedPrefs || parsedPrefs.from !== record) parsedPrefs = { from: record, prefs: parseTopicPrefs(record && !record.deleted ? record.text : undefined) };
+  return parsedPrefs.prefs;
 });
 
 export const selected = computed(() => {
@@ -205,6 +216,16 @@ export function deleteEntry(id: string) {
   const tomb: Entry = { ...cur, text: '', history: undefined, deleted: true, updatedAt: nextClock(cur.updatedAt), dirty: 1 };
   commit([tomb]);
   void db.putEntries([tomb]);
+  notifyLocalChange();
+}
+
+export function setTopicPrefs(prefs: TopicPrefs) {
+  if (prefs === topicPrefs.value) return;
+  const cur = entries.value.get(TOPIC_PREFS_ID);
+  const now = nextClock(cur?.updatedAt ?? 0);
+  const next: Entry = { id: TOPIC_PREFS_ID, kind: 'config', text: JSON.stringify(prefs), date: now, createdAt: cur?.createdAt ?? now, updatedAt: now, deleted: false, dirty: 1 };
+  commit([next]);
+  void db.putEntries([next]);
   notifyLocalChange();
 }
 

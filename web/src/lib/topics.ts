@@ -25,6 +25,8 @@ export interface Topic {
   count: number;
   /** Those entries, newest first. */
   entryIds: string[];
+  /** The custom topic this is, as the user typed it (see TopicOptions.custom); null for a topic found in the text. */
+  custom: string | null;
   /** Their times, oldest first. */
   times: number[];
   /** The middle mention: the centre of when this topic was written about. */
@@ -52,8 +54,10 @@ export interface TopicMap {
 
 export interface TopicOptions {
   maxTopics?: number;
-  /** Topic keys the user has hidden. */
-  hidden?: ReadonlySet<string>;
+  /** Words or phrases never shown as topics, as the user typed them. */
+  excluded?: readonly string[];
+  /** Words, names or phrases always shown as topics if any entry mentions them. */
+  custom?: readonly string[];
 }
 
 /** Words that say nothing about the subject: grammar, time, and the filler of diary writing. */
@@ -212,7 +216,13 @@ function canonicalizer(vocab: ReadonlyMap<string, unknown>) {
 const PHRASE_SHARE = 0.8;
 const LINKS_PER_TOPIC = 3;
 
-export function buildTopicMap(docs: readonly TopicDoc[], { maxTopics = 36, hidden }: TopicOptions = {}): TopicMap {
+/** Matches a typed term as whole words, in any case, with a plural or possessive ending allowed. */
+function termPattern(term: string): RegExp {
+  const words = term.trim().split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  return new RegExp(`(?<![\\p{L}\\p{N}])${words.join('\\s+')}(?:e?s|['’]s)?(?![\\p{L}\\p{N}])`, 'iu');
+}
+
+export function buildTopicMap(docs: readonly TopicDoc[], { maxTopics = 36, excluded = [], custom = [] }: TopicOptions = {}): TopicMap {
   const sorted = docs.filter((d) => d.text.trim()).sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1));
   const empty: TopicMap = { topics: [], links: [], from: sorted[0]?.time ?? 0, to: sorted[sorted.length - 1]?.time ?? 0, docs: sorted.length };
   if (sorted.length < 3) return empty;
@@ -251,7 +261,13 @@ export function buildTopicMap(docs: readonly TopicDoc[], { maxTopics = 36, hidde
   const streams = read.map((w) => w.keys.map((k) => (k === null ? null : canon(k))));
   const single = new Map<string, number>();
   for (const s of streams) for (const k of new Set(s)) if (k !== null) single.set(k, (single.get(k) ?? 0) + 1);
-  const frequent = (k: string | null | undefined): k is string => k != null && ((single.get(k) ?? 0) >= minCount || tags.has(k));
+  // The user's lists, turned into the same keys topics use ("Climbing" → "climb" if that is the base word).
+  const termKey = (term: string) => term.toLowerCase().split(/\s+/).filter(Boolean).map((w) => canon(w)).join(' ');
+  const excludedKeys = new Set(excluded.map(termKey));
+  const wanted = custom.map((term) => ({ term: term.trim(), key: termKey(term) })).filter((c) => c.key && !excludedKeys.has(c.key));
+  const wantedWords = new Set(wanted.map((c) => c.key));
+  const frequent = (k: string | null | undefined): k is string =>
+    k != null && ((single.get(k) ?? 0) >= minCount || tags.has(k) || wantedWords.has(k));
 
   // 2. Words that nearly always sit side by side are one topic ("olive oil", "New York").
   const pair = new Map<string, number>();
@@ -295,6 +311,22 @@ export function buildTopicMap(docs: readonly TopicDoc[], { maxTopics = 36, hidde
     for (const k of titled) inTitles.set(k, (inTitles.get(k) ?? 0) + 1);
   });
 
+  // Custom topics. A single word usually matches a topic found above, inflections included. Anything else
+  // (a phrase, or a word the reader skips, like "morning") is looked for in the text as typed.
+  const pinned = new Map<string, string>();
+  const typed = new Map<string, string>();
+  for (const { term, key } of wanted) {
+    if (!mentions.has(key)) {
+      const pattern = termPattern(term);
+      const list: number[] = [];
+      sorted.forEach((d, doc) => pattern.test(d.text) && list.push(doc));
+      if (!list.length) continue;
+      mentions.set(key, list);
+      typed.set(key, term);
+    }
+    if (!pinned.has(key)) pinned.set(key, term);
+  }
+
   // The spelling to show: the commonest form of each word, capitalised if that is how it is written
   // mid-sentence (names).
   const spelling = (part: string) => {
@@ -302,18 +334,21 @@ export function buildTopicMap(docs: readonly TopicDoc[], { maxTopics = 36, hidde
     const f = forms.get(best);
     return f && f.cap > f.low ? f.capForm : best;
   };
-  const label = (k: string) => k.split(' ').map(spelling).join(' ');
+  const label = (k: string) => typed.get(k) ?? k.split(' ').map(spelling).join(' ');
 
   // 4. Keep the most written-about. Three things say "this is a subject, not just a word": being in a
   // title (counts twice), being a name (people and places), and being a #tag (which needs no repeat).
+  // A phrase typed as a custom topic is shown the way it was typed, so it is not treated as a name.
   const weight = (k: string, n: number) => {
-    const name = label(k) !== k;
+    const name = !typed.has(k) && label(k) !== k;
     return (n + (inTitles.get(k) ?? 0)) * (name ? 1.5 : 1) * (tags.has(k) ? 2 : 1);
   };
-  const chosen = [...mentions.entries()]
-    .filter(([k, list]) => !hidden?.has(k) && (list.length >= minCount || tags.has(k)))
+  const ranked = [...mentions.entries()]
+    .filter(([k, list]) => !excludedKeys.has(k) && (list.length >= minCount || tags.has(k) || pinned.has(k)))
     .map(([k, list]) => ({ k, list, w: weight(k, list.length) }))
-    .sort((x, y) => y.w - x.w || (x.k < y.k ? -1 : 1))
+    .sort((x, y) => y.w - x.w || (x.k < y.k ? -1 : 1));
+  // Custom topics always get a place; the rest fill what is left.
+  const chosen = [...ranked.filter((c) => pinned.has(c.k)), ...ranked.filter((c) => !pinned.has(c.k))]
     .slice(0, maxTopics)
     // Biggest first: the map draws topic 0 in the middle.
     .sort((x, y) => y.list.length - x.list.length || y.w - x.w || (x.k < y.k ? -1 : 1))
@@ -324,7 +359,8 @@ export function buildTopicMap(docs: readonly TopicDoc[], { maxTopics = 36, hidde
     return {
       key,
       label: label(key),
-      words: key.split(' ').flatMap((part) => variants.get(part) ?? [part]),
+      words: typed.has(key) ? [key] : key.split(' ').flatMap((part) => variants.get(part) ?? [part]),
+      custom: pinned.get(key) ?? null,
       count: list.length,
       entryIds: list.map((i) => sorted[i].id).reverse(),
       times,

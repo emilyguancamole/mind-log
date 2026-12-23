@@ -100,6 +100,24 @@ const overTime = async (p) => {
   await topics(p);
   await p.click('.topics-bar [role="tab"]:has-text("Over time")');
 };
+const CUSTOM = ['half marathon', 'knee'];
+const EXCLUDED = ['work', 'evening', 'first'];
+const add = async (p, field, term) => {
+  await p.fill(`[aria-label="${field}"]`, term);
+  await p.keyboard.press('Enter');
+};
+/** A journal with two custom topics and three excluded words, as it looks after some tidying. */
+const tidied = async (p) => {
+  await topics(p);
+  await p.click('[aria-label="Manage topics"]');
+  for (const term of CUSTOM) await add(p, 'Add a topic', term);
+  for (const term of EXCLUDED) await add(p, 'Exclude a word', term);
+};
+const customTopic = async (p) => {
+  await tidied(p);
+  await p.click('.sheet [aria-label="Close"]');
+  await p.click('.topic-node:has-text("knee")');
+};
 await shoot('phone-topics-light', { ...phone, setup: topics });
 await shoot('phone-topics-dark', { ...phone, dark: true, setup: topics });
 await shoot('phone-topic-light', { ...phone, setup: topic('garden') });
@@ -107,6 +125,9 @@ await shoot('phone-topics-time-light', { ...phone, setup: overTime });
 await shoot('mac-topics-light', { ...mac, setup: topic('Priya') });
 await shoot('mac-topics-dark', { ...mac, dark: true, setup: topics });
 await shoot('mac-topics-time-light', { ...mac, setup: overTime });
+await shoot('phone-topics-manage-light', { ...phone, setup: tidied });
+await shoot('mac-topics-manage-light', { ...mac, setup: tidied });
+await shoot('mac-topics-custom-dark', { ...mac, dark: true, setup: customTopic });
 await shoot('mac-light', { ...mac, setup: openFirst });
 await shoot('mac-dark', { ...mac, dark: true, setup: openFirst });
 

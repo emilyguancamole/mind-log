@@ -426,7 +426,7 @@ console.log('Formatting');
   await kb.press('Escape');
 }
 
-// 10. Topics: recurring words become a map; a topic lists its entries; Back returns to the map
+// 10. Topics: recurring words become a map; a topic lists its entries; custom and excluded words sync
 console.log('Topics');
 const DAY = 86_400_000;
 await sync({
@@ -458,18 +458,54 @@ ok((await mac.page.inputValue('.title-input')) === 'Priya came by', 'opening an 
 await mac.page.click('.editor-pane .back-btn:has-text("Topics")');
 ok(await mac.page.isVisible('.topic-detail'), 'Back returns to the topic');
 await mac.page.click('.topic-hide');
-ok(await waitFor(async () => !(await topicLabels(mac.page)).includes('garden') && (await mac.page.isVisible('.topics-hidden'))), 'a hidden topic leaves the map');
-await mac.page.click('.topics-hidden .link-btn');
-ok(await waitFor(async () => (await topicLabels(mac.page)).includes('garden')), 'and comes back with Show');
+ok(
+  await waitFor(async () => !(await topicLabels(mac.page)).includes('garden') && (await mac.page.textContent('.topics-foot'))?.includes('1 excluded')),
+  '"Remove from topics" takes a topic off the map',
+);
+const terms = (page, title) => page.$$eval(`.terms[aria-label="${title}"] .term-text`, (els) => els.map((e) => e.textContent));
+await mac.page.click('[aria-label="Manage topics"]');
+ok((await terms(mac.page, 'Excluded words')).join() === 'garden', 'Manage topics lists what is excluded');
+await mac.page.fill('[aria-label="Add a topic"]', '  #came   by ');
+await mac.page.keyboard.press('Enter');
+ok(
+  await waitFor(async () => (await mac.page.$$eval('.topic-node.is-custom .topic-label', (els) => els.map((e) => e.textContent))).join() === 'came by'),
+  'a custom topic is on the map even when one entry mentions it',
+);
+ok((await mac.page.textContent('.terms[aria-label="Custom topics"] .term')) === 'came by1', 'and is listed with its entry count');
+await phone.page.click('[aria-label="Close settings"]'); // left open by the import above
+ok(
+  await waitFor(async () => {
+    await poke(phone.page);
+    const { changes } = await (await sync({ cursor: 0, changes: [] })).json();
+    return changes.some((c) => c.id === 'config-topics' && JSON.parse(c.payload).kind === 'config');
+  }),
+  'both lists are stored on the server',
+);
+await phone.page.click('[aria-label="Topics"]');
+ok(
+  await waitFor(async () => {
+    await poke(phone.page);
+    const seen = await topicLabels(phone.page);
+    return seen.includes('came by') && !seen.includes('garden');
+  }, 8000),
+  'and reach the phone',
+);
+await phone.page.click('[aria-label="Manage topics"]');
+ok((await terms(phone.page, 'Custom topics')).join() === 'came by' && (await terms(phone.page, 'Excluded words')).join() === 'garden', 'where Manage topics shows the same lists');
+await phone.page.click('.sheet [aria-label="Close"]');
+await phone.page.click('.topics-bar .back-btn');
+ok(await waitFor(async () => !(await phone.page.$('.app.is-topics'))), 'Back returns to the journal on the phone');
+ok(!(await rowTitles(phone.page)).some((t) => t.includes('excluded')), 'and the lists never show up as an entry');
+await mac.page.click('[aria-label="Remove garden"]');
+await mac.page.click('[aria-label="Remove came by"]');
+await mac.page.keyboard.press('Escape');
+ok(
+  await waitFor(async () => !(await mac.page.$('.sheet')) && (await topicLabels(mac.page)).join() === labels.join()),
+  'taking them off both lists puts the map back as it was',
+);
 await mac.page.click('.topics-bar [role="tab"]:has-text("Over time")');
 ok((await mac.page.$$('.topic-time li')).length === labels.length, 'Over time lists the same topics by period');
 await mac.page.click('[aria-label="Close topics"]');
-await phone.page.click('[aria-label="Close settings"]'); // left open by the import above
-await poke(phone.page);
-await phone.page.click('[aria-label="Topics"]');
-ok(await phone.page.waitForSelector('.topic-node', { timeout: 5000 }).then(() => true, () => false), 'Topics opens on the phone');
-await phone.page.click('.topics-bar .back-btn');
-ok(await waitFor(async () => !(await phone.page.$('.app.is-topics'))), 'and Back returns to the journal');
 
 // 11. Launch speed: time from navigation to first entry row painted (local, warm cache)
 await phone.page.reload();
